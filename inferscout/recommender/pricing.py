@@ -16,7 +16,7 @@ requests/month = 0.65 requests/s average.
 """
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 HOURS_PER_MONTH = 730
@@ -29,7 +29,17 @@ class Prices:
     api_name: str
     api_input_per_m: float
     api_output_per_m: float
-    source: str
+    source: str  # "synthetic" if any price used is synthetic
+    gpu_sources: dict[str, str] = field(default_factory=dict)  # gpu -> "verified: <url> (<date>)" or "synthetic"
+    api_source: str = ""
+
+    def gpu_source(self, gpu: str) -> str:
+        return self.gpu_sources.get(gpu.lower().removesuffix("-spec"), self.source)
+
+    def with_api(self, api: dict) -> "Prices":
+        return replace(self, api_name=f"{api['provider']} {api['model']}", api_input_per_m=api["input_usd_per_million"],
+                       api_output_per_m=api["output_usd_per_million"],
+                       api_source=f"verified: {api['source_url']} ({api['date_checked']})")
 
     @classmethod
     def load(cls, path: Path) -> "Prices":
@@ -78,5 +88,59 @@ def break_even(prices: Prices, gpu: str, requests_per_s_capacity: float,
         "api_name": prices.api_name, "api_cost_per_request_usd": api_req,
         "selfhost_cost_per_request_full_load_usd": selfhost_req_full,
         "capacity_requests_per_month": capacity, "break_even_requests_per_month": be,
-        "break_even_reachable_on_one_gpu": reachable, "price_source": prices.source, "statement": statement,
+        "break_even_reachable_on_one_gpu": reachable, "price_source": prices.gpu_source(gpu),
+        "api_price_source": prices.api_source or prices.source, "statement": statement,
     }
+
+
+# ---- data/pricing.yaml (real, sourced prices) ----
+
+PRICING_YAML = Path(__file__).resolve().parents[2] / "data/pricing.yaml"
+SYNTHETIC_PRICES = Path(__file__).resolve().parents[2] / "data/pricing/synthetic_example_prices.json"
+
+
+def load_pricing_yaml(path: Path = PRICING_YAML) -> dict:
+    import yaml  # only needed for the real price file
+
+    d = yaml.safe_load(Path(path).read_text())
+    for e in d.get("gpus", []) + d.get("apis", []):
+        if e["status"] == "verified" and not e.get("source_url"):
+            raise ValueError(f"verified price without source_url: {e}")
+    return d
+
+
+def verified_gpu_offers(d: dict, gpu: str) -> list[dict]:
+    """Verified, priced offers usable for an always-on server, cheapest first."""
+    offers = [e for e in d["gpus"] if e["gpu"] == gpu.lower() and e["status"] == "verified"
+              and e.get("usable_for_serving") and e.get("usd_per_hour") is not None]
+    return sorted(offers, key=lambda e: e["usd_per_hour"])
+
+
+def verified_apis(d: dict) -> list[dict]:
+    return [e for e in d["apis"] if e["status"] == "verified" and e.get("output_usd_per_million") is not None]
+
+
+def prices_from_yaml(gpus: list[str], path: Path = PRICING_YAML, api_model: str | None = None,
+                     fallback: Path = SYNTHETIC_PRICES) -> Prices:
+    """Cheapest verified price per GPU; a GPU without one falls back to the synthetic example price,
+    labeled "synthetic" in gpu_sources so the report can say exactly which number is not real."""
+    d = load_pricing_yaml(path)
+    synth = Prices.load(fallback)
+    hourly, sources = {}, {}
+    for g in gpus:
+        g = g.lower().removesuffix("-spec")
+        offers = verified_gpu_offers(d, g)
+        if offers:
+            o = offers[0]
+            hourly[g] = o["usd_per_hour"]
+            sources[g] = f"verified: {o['provider']} {o['product']}, {o['source_url']} ({o['date_checked']})"
+        else:
+            hourly[g] = synth.gpu_hourly(g)
+            sources[g] = "synthetic"
+    apis = verified_apis(d)
+    api = next((a for a in apis if a["model"] == api_model), None) if api_model else (apis[0] if apis else None)
+    base = Prices(gpu_hourly_usd=hourly, api_name=synth.api_name, api_input_per_m=synth.api_input_per_m,
+                  api_output_per_m=synth.api_output_per_m,
+                  source="synthetic" if "synthetic" in sources.values() or api is None else "verified",
+                  gpu_sources=sources, api_source="synthetic")
+    return base.with_api(api) if api else base
