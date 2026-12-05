@@ -58,9 +58,13 @@ def main(argv=None):
     p.add_argument("baseline", type=Path)
     p.add_argument("candidate", type=Path)
     p.add_argument("--max-drop", type=float, default=3.0, help="allowed accuracy drop, percentage points")
+    p.add_argument("--out", type=Path, help="also write the result JSON here (input for inferscout.report.writeup)")
     a = p.parse_args(argv)
     r = compare(load_rows(a.baseline), load_rows(a.candidate), a.max_drop)
+    r["label"], r["baseline_label"] = a.candidate.name, a.baseline.name
     print(json.dumps(r, indent=2))
+    if a.out:
+        a.out.write_text(json.dumps(r, indent=2))
     return 0 if r["verdict"].startswith("pass") else 1
 
 
