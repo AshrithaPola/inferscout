@@ -3,7 +3,8 @@
 Run as a fresh process, before anything else touches the GPU:
     python experiments/phase0/05_memory.py
 Saves results/memory_<gpu>.json and adds cuda_context_bytes / cublas_bytes / usable_memory_bytes
-to results/fingerprint_<gpu>.json.
+to results/fingerprint_<gpu>.json. Results are saved BEFORE the sanity checks, so a failed check
+never loses the measurement; a failed check exits non-zero after printing what went wrong.
 """
 
 import json
@@ -16,7 +17,7 @@ sys.path.insert(0, str(ROOT))  # so the script runs without installing the packa
 import torch
 
 from inferscout.fingerprint import update_fingerprint
-from inferscout.fingerprint.memory import measure_usable_memory
+from inferscout.fingerprint.memory import check_usable_memory, measure_usable_memory
 
 GIB = 2**30
 BOX_BYTES = 16 * GIB  # the "16 GB" on the T4 spec sheet (physical GDDR6)
@@ -24,6 +25,14 @@ BOX_BYTES = 16 * GIB  # the "16 GB" on the T4 spec sheet (physical GDDR6)
 r = measure_usable_memory()
 if r["already_initialized"]:
     print("WARNING: CUDA was already initialized; nvidia-smi 'before' includes this process.")
+
+# Save first: the numbers are the point of the run, the checks only judge them.
+results = ROOT / "experiments/phase0/results"
+gpu = torch.cuda.get_device_name().lower().replace(" ", "_")
+(results / f"memory_{gpu}.json").write_text(json.dumps(r, indent=2))
+update_fingerprint(results / f"fingerprint_{gpu}.json", cuda_context_bytes=r["context_bytes"],
+                   cublas_bytes=r["cublas_bytes"], usable_memory_bytes=r["usable_bytes"])
+print(f"Saved results/memory_{gpu}.json and updated results/fingerprint_{gpu}.json\n")
 
 
 def mib(x):
@@ -37,18 +46,18 @@ print(f"nvidia-smi used: before / +context / +cuBLAS: "
       f"{mib(r['smi_used_after_cublas_bytes'])}")
 print(f"CUDA context (total - free):       {mib(r['context_bytes'])}")
 print(f"cuBLAS (first matmul):             {mib(r['cublas_bytes'])}")
+print(f"Allocator after cuBLAS: allocated / reserved / cached: "
+      f"{mib(r['allocated_after_cublas_bytes'])} / {mib(r['reserved_after_cublas_bytes'])} / "
+      f"{mib(r['cached_after_cublas_bytes'])}")
 print(f"Usable by torch tensors:           {r['usable_bytes'] / GIB:.2f} GiB  "
       f"= {100 * r['usable_bytes'] / r['total_bytes']:.1f}% of total, {100 * r['usable_bytes'] / BOX_BYTES:.1f}% of the box")
+print(f"Usable - free after setup:         {(r['usable_bytes'] - r['free_after_cublas_bytes']) / 2**20:+,.1f} MiB")
 print(f"Free left when full:               {mib(r['free_when_full_bytes'])}")
 print(f"Allocator reserved when full:      {r['reserved_when_full_bytes'] / GIB:.2f} GiB")
 
-# Sanity: tensors can't exceed what was free after setup, and the grab must have found most of it.
-assert r["usable_bytes"] <= r["free_after_cublas_bytes"]
-assert r["usable_bytes"] > 0.9 * r["free_after_cublas_bytes"], "grab stopped early: another process using the GPU?"
-
-results = ROOT / "experiments/phase0/results"
-gpu = torch.cuda.get_device_name().lower().replace(" ", "_")
-(results / f"memory_{gpu}.json").write_text(json.dumps(r, indent=2))
-update_fingerprint(results / f"fingerprint_{gpu}.json", cuda_context_bytes=r["context_bytes"],
-                   cublas_bytes=r["cublas_bytes"], usable_memory_bytes=r["usable_bytes"])
-print(f"\nSaved results/memory_{gpu}.json and updated results/fingerprint_{gpu}.json")
+problems = check_usable_memory(r)
+for p in problems:
+    print(f"CHECK FAILED: {p}")
+if problems:
+    sys.exit(1)
+print("\nSanity checks passed.")
