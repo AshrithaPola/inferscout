@@ -35,9 +35,14 @@ class Request:
     index: int
     prompt_token_ids: list[int]
     max_tokens: int
+    # Text prompt instead of token IDs (quality eval). When set, the client sends a chat request
+    # (/v1/chat/completions, so the server applies the model's chat template) and lets the model
+    # stop at its end-of-sequence token instead of forcing max_tokens.
+    prompt_text: str | None = None
 
     @property
     def prompt_len(self) -> int:
+        """Prompt length in tokens; 0 for text prompts (the client doesn't tokenize)."""
         return len(self.prompt_token_ids)
 
 
