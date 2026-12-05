@@ -192,3 +192,30 @@ def test_cli_table(capsys):
     cli_main(["--model", "Qwen2.5-0.5B-Instruct", "--gpu", "l4", "-c", "1", "16"])
     out = capsys.readouterr().out
     assert "spec, not measured" in out and "| 1 |" in out and "| 16 |" in out and "At concurrency 16" in out
+
+
+# ---------- prefill counts transformer-layer weights only; dequantization is a named assumption ----------
+
+def test_prefill_flops_exclude_embedding_table_per_token():
+    m, gpu = load_model("Qwen2.5-0.5B-Instruct"), load_gpu("t4")
+    p = 1000
+    s = prefill(m, gpu, p)
+    attention = 4 * m.layers * m.attn_dim * p * (p + 1) // 2
+    assert s.flops == 2 * m.linear_params * p + 2 * m.embedding_params * 1 + attention
+    # An embedding-per-token count would be 2 * embedding * p larger (272 GFLOPs here); make sure it's absent.
+    assert s.flops < 2 * (m.linear_params + m.embedding_params) * p
+
+
+def test_dequant_overhead_is_named_assumption_and_adjustable():
+    import inspect
+
+    from inferscout.predictor import roofline
+    assert roofline.DEQUANT_COMPUTE_OVERHEAD == 0.0
+    assert "ASSUMPTION - calibrate with real data" in inspect.getsource(roofline)
+    gpu = load_gpu("t4")
+    awq, fp16 = load_model("Qwen2.5-0.5B-Instruct-AWQ"), load_model("Qwen2.5-0.5B-Instruct")
+    base, slow = prefill(awq, gpu, 1280), prefill(awq, gpu, 1280, dequant_overhead=0.3)
+    assert slow.compute_s == pytest.approx(1.3 * base.compute_s) and slow.memory_s == base.memory_s
+    assert prefill(fp16, gpu, 1280, dequant_overhead=0.3).compute_s == prefill(fp16, gpu, 1280).compute_s
+    # memory-bound decode at batch 1 is unaffected
+    assert predict(awq, gpu, 160, 192, 1, dequant_overhead=0.3).itl_p50_s == pytest.approx(predict(awq, gpu, 160, 192, 1).itl_p50_s)

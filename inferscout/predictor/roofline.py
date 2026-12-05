@@ -15,7 +15,7 @@ Serving model (closed loop, C concurrent requests, prompt p tokens, output n tok
 - TPOT = ((n - 1) x decode_step + (C - 1) x prefill) / (n - 1): the request's own decode steps
   plus the other requests' prefills that run in between.
 Not modeled: queueing beyond KV capacity (only flagged), chunked-prefill scheduling details,
-dequantization cost of AWQ/GPTQ kernels, CPU/HTTP overhead, sampling.
+CPU/HTTP overhead, sampling. AWQ/GPTQ dequantization is a named assumption (DEQUANT_COMPUTE_OVERHEAD).
 """
 
 from dataclasses import asdict, dataclass, field
@@ -24,6 +24,13 @@ from inferscout.predictor.gpu import GPU
 from inferscout.predictor.model import ModelArch
 
 MB = 1e6
+
+# ASSUMPTION - calibrate with real data. Extra compute time for AWQ/GPTQ kernels, which unpack
+# 4/8-bit weights to fp16 before the Tensor Core math, as a fraction of the fp16 compute time:
+# 0.0 = no cost, 0.3 = quantized matmuls take 30% longer. It only affects compute-bound passes
+# (prefill, large-batch decode); memory-bound decode is unaffected. 0.0 is not a measured value:
+# fit it by comparing measured vs predicted TTFT of a quantized model on a long-prompt workload.
+DEQUANT_COMPUTE_OVERHEAD = 0.0
 
 
 @dataclass(frozen=True)
@@ -43,20 +50,25 @@ class Step:
         return "compute" if self.compute_s >= self.memory_s else "memory"
 
 
-def _step(flops: float, nbytes: float, gpu: GPU, overhead_s: float) -> Step:
-    return Step(flops, nbytes, flops / (gpu.fp16_tflops * 1e12), nbytes / (gpu.bandwidth_gbps * 1e9), overhead_s)
+def _step(m: ModelArch, flops: float, nbytes: float, gpu: GPU, overhead_s: float, dequant_overhead: float | None) -> Step:
+    d = DEQUANT_COMPUTE_OVERHEAD if dequant_overhead is None else dequant_overhead
+    factor = 1 + d if m.weight_bits < 16 else 1.0
+    return Step(flops, nbytes, factor * flops / (gpu.fp16_tflops * 1e12), nbytes / (gpu.bandwidth_gbps * 1e9), overhead_s)
 
 
-def prefill(m: ModelArch, gpu: GPU, prompt_len: int, overhead_s: float = 0.0) -> Step:
+def prefill(m: ModelArch, gpu: GPU, prompt_len: int, overhead_s: float = 0.0, dequant_overhead: float | None = None) -> Step:
+    """FLOPs: block (transformer-layer) linear weights x every prompt token, the output projection
+    for the LAST token only, and causal attention. The input embedding is a table lookup: 0 FLOPs."""
     flops = m.matmul_flops(prompt_len, 1) + m.attention_flops(prompt_len, prompt_len * (prompt_len + 1) // 2)
     nbytes = m.bytes_read_per_decode_step + prompt_len * m.kv_bytes_per_token
-    return _step(flops, nbytes, gpu, overhead_s)
+    return _step(m, flops, nbytes, gpu, overhead_s, dequant_overhead)
 
 
-def decode_step(m: ModelArch, gpu: GPU, batch: int, avg_context: float, overhead_s: float = 0.0) -> Step:
+def decode_step(m: ModelArch, gpu: GPU, batch: int, avg_context: float, overhead_s: float = 0.0,
+                dequant_overhead: float | None = None) -> Step:
     flops = m.matmul_flops(batch, batch) + m.attention_flops(batch, int(batch * avg_context))
     nbytes = m.bytes_read_per_decode_step + batch * (avg_context + 1) * m.kv_bytes_per_token
-    return _step(flops, nbytes, gpu, overhead_s)
+    return _step(m, flops, nbytes, gpu, overhead_s, dequant_overhead)
 
 
 def kv_capacity_tokens(m: ModelArch, gpu: GPU, gpu_memory_utilization: float = 0.9) -> int:
@@ -102,7 +114,8 @@ class Prediction:
 
 
 def predict(m: ModelArch, gpu: GPU, prompt_len: int, output_len: int, concurrency: int,
-            step_overhead_s: float = 0.0, gpu_memory_utilization: float = 0.9) -> Prediction:
+            step_overhead_s: float = 0.0, gpu_memory_utilization: float = 0.9,
+            dequant_overhead: float | None = None) -> Prediction:
     if output_len < 1 or concurrency < 1 or prompt_len < 1:
         raise ValueError("prompt_len, output_len and concurrency must be >= 1")
     cap = kv_capacity_tokens(m, gpu, gpu_memory_utilization)
@@ -112,9 +125,9 @@ def predict(m: ModelArch, gpu: GPU, prompt_len: int, output_len: int, concurrenc
     if c_eff == 0:
         raise ValueError(f"{m.name} on {gpu.name}: one request ({per_req} tokens) does not fit the KV cache ({cap} tokens)")
 
-    pf = prefill(m, gpu, prompt_len, step_overhead_s)
+    pf = prefill(m, gpu, prompt_len, step_overhead_s, dequant_overhead)
     avg_ctx = prompt_len + output_len / 2
-    ds = decode_step(m, gpu, c_eff, avg_ctx, step_overhead_s)
+    ds = decode_step(m, gpu, c_eff, avg_ctx, step_overhead_s, dequant_overhead)
     n1 = output_len - 1
     round_s = c_eff * pf.time_s + n1 * ds.time_s
     ttft = pf.time_s + (0.5 * ds.time_s if c_eff > 1 else 0.0)
