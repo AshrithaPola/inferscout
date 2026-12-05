@@ -22,12 +22,12 @@ Tools such as BentoML's llm-optimizer and NVIDIA's AIConfigurator already find f
 |---|---|---|---|
 | 0 | Hardware fingerprint | PyTorch microbenchmarks: matmul throughput, memory bandwidth, GPU memory | Complete pending step 5 rerun ([summary](docs/phase0-summary.md)) |
 | 1 | Benchmark harness | vLLM × concurrency × quantization across workload profiles (chat, long-prompt RAG, batch). Measures TTFT, inter-token latency, p50/p95, throughput, peak GPU memory | In progress: CPU-tested harness, first GPU run pending ([design](docs/phase1-design.md)) |
-| 2 | Quality eval | Accuracy for each quantization setting | Not started |
-| 3 | Predictor | Roofline model built from the fingerprint, with prediction error vs. measured results | Not started |
-| 4 | Recommender | Predictor pruning, successive halving, constraints, bottleneck explanations, break-even vs. API | Not started |
-| 5 | Validation + write-up | Rented L4 run, T4 vs. L4 comparison, published write-up | Not started |
+| 2 | Quality eval | Accuracy for each quantization setting | Code built and CPU-tested (GSM8K, paired comparison); not run on GPU ([design](docs/phase2-design.md)) |
+| 3 | Predictor | Roofline model built from the fingerprint, with prediction error vs. measured results | Code built and CPU-tested; error not measured yet ([design](docs/phase3-design.md)) |
+| 4 | Recommender | Predictor pruning, successive halving, constraints, bottleneck explanations, break-even vs. API | Code built and CPU-tested on synthetic data only ([design](docs/phase4-design.md)) |
+| 5 | Validation + write-up | Rented L4 run, T4 vs. L4 comparison, published write-up | Report generator built; L4 run planned, not done ([runbook](docs/phase5-runbook.md)) |
 
-See [docs/project-plan.md](docs/project-plan.md) for the detailed plan.
+See [docs/project-plan.md](docs/project-plan.md) for the detailed plan. Phases 2–5 were built ahead of the GPU runs (approved 2026-12-05): the code and tests exist, but every number they have produced so far is synthetic and labeled as such.
 
 ## Results
 
@@ -46,13 +46,18 @@ The total budget for the whole project is **under $30**. Development runs on fre
 
 ```
 inferscout/        Python package
-  fingerprint/     Phase 0: hardware microbenchmarks
-  harness/         Phase 1: benchmark harness
-  predictor/       Phase 3: roofline latency predictor
-  recommender/     Phase 4: search and recommendation
+  fingerprint/     Phase 0: hardware microbenchmarks, GPU spec sheets
+  harness/         Phase 1: benchmark harness (workloads, streaming client, metrics)
+  quality/         Phase 2: quality eval and baseline comparison
+  predictor/       Phase 3: roofline latency predictor and error report
+  recommender/     Phase 4: search, pricing, break-even, recommendation
+  report/          Phase 5: T4 vs L4 comparison and write-up draft
+data/              Model configs (from Hugging Face), eval data, synthetic example prices
 experiments/       Per-phase experiment scripts and results
-tests/             Tests
-docs/              Project plan and learning log
+examples/          Example inputs (synthetic)
+notebooks/         Colab notebooks for GPU sessions
+tests/             Tests (CPU only; run in GitHub Actions)
+docs/              Plan, design docs, learning log, session notes
 ```
 
 ## License
