@@ -62,16 +62,55 @@ async def _read_body_chunks(reader: asyncio.StreamReader, headers: dict):
             yield data
 
 
+class SSEParser:
+    """Incremental server-sent-events parser: feed raw bytes as they arrive, get complete data payloads.
+
+    Follows the SSE format: lines end in LF or CRLF (a CRLF may be split across feeds), an event
+    ends at a blank line, `data:` lines of one event are joined with "\n", lines starting with `:`
+    are comments (keep-alives), other fields (event:, id:, retry:) are ignored, and events whose
+    data is empty are dropped.
+    """
+
+    def __init__(self):
+        self._buf = b""
+        self._data: list[bytes] = []
+
+    def feed(self, chunk: bytes) -> list[str]:
+        self._buf += chunk
+        out = []
+        while (nl := self._buf.find(b"\n")) != -1:
+            line, self._buf = self._buf[:nl], self._buf[nl + 1:]
+            if line.endswith(b"\r"):
+                line = line[:-1]
+            if not line:  # blank line: dispatch the event
+                if self._data:
+                    data = b"\n".join(self._data).decode("utf-8", errors="replace")
+                    if data.strip():
+                        out.append(data)
+                self._data = []
+            elif line.startswith(b":"):
+                continue
+            else:
+                field, _, value = line.partition(b":")
+                if field == b"data":
+                    self._data.append(value[1:] if value.startswith(b" ") else value)
+        return out
+
+
 def _event_has_text(event: dict) -> bool:
     for choice in event.get("choices") or []:
-        if choice.get("text") or (choice.get("delta") or {}).get("content"):
+        if isinstance(choice, dict) and (choice.get("text") or (choice.get("delta") or {}).get("content")):
             return True
     return False
 
 
 async def send_request(base_url: str, model: str, req: Request, timeout_s: float = 600.0,
                        extra_body: dict | None = None) -> RequestRecord:
-    """Send one streaming /v1/completions request and timestamp every chunk of generated text."""
+    """Send one streaming /v1/completions request and timestamp every chunk of generated text.
+
+    Never raises for server or network problems: they end up in RequestRecord.error, so one bad
+    request can't stop a sweep. A request only counts as OK if the stream ended with `data: [DONE]`.
+    """
     url = urlsplit(base_url.rstrip("/") + "/v1/completions")
     body = {
         "model": model,
@@ -99,6 +138,9 @@ async def send_request(base_url: str, model: str, req: Request, timeout_s: float
             await writer.drain()
 
             status_line = await reader.readline()
+            if not status_line:
+                rec.error = "connection closed before any response"
+                return rec
             parts = status_line.decode(errors="replace").split(" ", 2)
             status = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
             headers = {}
@@ -108,38 +150,38 @@ async def send_request(base_url: str, model: str, req: Request, timeout_s: float
 
             if status != 200:
                 raw = b"".join([c async for c in _read_body_chunks(reader, headers)])
-                rec.error = f"HTTP {status}: {raw[:500].decode(errors='replace')}"
+                rec.error = f"HTTP {status}: {raw[:500].decode(errors='replace').strip()}"
                 return rec
 
-            buf = b""
+            parser = SSEParser()
             done = False
             async for data in _read_body_chunks(reader, headers):
-                now = time.perf_counter()  # all events in this read arrived together
-                buf += data.replace(b"\r\n", b"\n")
-                while b"\n\n" in buf and not done:
-                    raw_event, buf = buf.split(b"\n\n", 1)
-                    for line in raw_event.split(b"\n"):
-                        if not line.startswith(b"data:"):
-                            continue
-                        msg = line[5:].strip()
-                        if msg == b"[DONE]":
-                            done = True
-                            break
-                        event = json.loads(msg)
-                        if "error" in event and not event.get("choices"):
-                            rec.error = f"stream error: {event['error']}"
-                        if _event_has_text(event):
-                            rec.chunk_times.append(now)
-                        if event.get("usage"):
-                            rec.output_tokens = event["usage"].get("completion_tokens")
+                now = time.perf_counter()  # all events completed by this read arrived together
+                for msg in parser.feed(data):
+                    if msg.strip() == "[DONE]":
+                        done = True
+                        break
+                    event = json.loads(msg)
+                    if not isinstance(event, dict):
+                        raise ValueError(f"stream event is not a JSON object: {msg[:100]}")
+                    if "error" in event and not event.get("choices"):
+                        rec.error = f"stream error: {event['error']}"
+                    if _event_has_text(event):
+                        rec.chunk_times.append(now)
+                    if isinstance(event.get("usage"), dict):
+                        rec.output_tokens = event["usage"].get("completion_tokens")
                 if done:
                     break
             rec.end = time.perf_counter()
-            if not rec.chunk_times and rec.error is None:
+            if rec.error is None and not done:
+                rec.error = f"stream closed before [DONE] after {len(rec.chunk_times)} chunks"
+            elif rec.error is None and not rec.chunk_times:
                 rec.error = "stream ended without any generated text"
     except TimeoutError:
-        rec.error = f"timeout after {timeout_s} s"
-    except (OSError, ValueError, asyncio.IncompleteReadError) as e:
+        rec.error = f"timeout after {timeout_s} s ({len(rec.chunk_times)} chunks received)"
+    except asyncio.IncompleteReadError as e:
+        rec.error = f"connection closed mid-stream ({len(e.partial)} of {e.expected} bytes of a chunk)"
+    except Exception as e:  # noqa: BLE001 - a malformed response must fail this request, not the sweep
         rec.error = f"{type(e).__name__}: {e}"
     finally:
         if writer is not None:
