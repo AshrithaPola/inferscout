@@ -32,6 +32,7 @@ class RequestRecord:
     end: float | None = None  # perf_counter when the stream finished
     output_tokens: int | None = None  # from the server's usage report, if it sent one
     error: str | None = None
+    text: str = ""  # generated text, concatenated (used by the quality eval)
 
     @property
     def ok(self) -> bool:
@@ -97,31 +98,40 @@ class SSEParser:
         return out
 
 
-def _event_has_text(event: dict) -> bool:
+def _event_text(event: dict) -> str:
+    """Generated text in one event: `text` for /v1/completions, `delta.content` for chat."""
+    parts = []
     for choice in event.get("choices") or []:
-        if isinstance(choice, dict) and (choice.get("text") or (choice.get("delta") or {}).get("content")):
-            return True
-    return False
+        if isinstance(choice, dict):
+            parts.append(choice.get("text") or (choice.get("delta") or {}).get("content") or "")
+    return "".join(parts)
 
 
 async def send_request(base_url: str, model: str, req: Request, timeout_s: float = 600.0,
                        extra_body: dict | None = None) -> RequestRecord:
-    """Send one streaming /v1/completions request and timestamp every chunk of generated text.
+    """Send one streaming request and timestamp every chunk of generated text.
+
+    Token-ID prompts go to /v1/completions with ignore_eos (fixed output length, for speed
+    benchmarks); text prompts go to /v1/chat/completions and stop naturally (quality eval).
 
     Never raises for server or network problems: they end up in RequestRecord.error, so one bad
     request can't stop a sweep. A request only counts as OK if the stream ended with `data: [DONE]`.
     """
-    url = urlsplit(base_url.rstrip("/") + "/v1/completions")
+    chat = req.prompt_text is not None
+    url = urlsplit(base_url.rstrip("/") + ("/v1/chat/completions" if chat else "/v1/completions"))
     body = {
         "model": model,
-        "prompt": req.prompt_token_ids,
         "max_tokens": req.max_tokens,
         "temperature": 0.0,
-        "ignore_eos": True,  # vLLM extension: always generate exactly max_tokens
         "stream": True,
         "stream_options": {"include_usage": True},
-        **(extra_body or {}),
     }
+    if chat:
+        body["messages"] = [{"role": "user", "content": req.prompt_text}]
+    else:
+        body["prompt"] = req.prompt_token_ids
+        body["ignore_eos"] = True  # vLLM extension: always generate exactly max_tokens
+    body.update(extra_body or {})
     payload = json.dumps(body).encode()
     head = (
         f"POST {url.path} HTTP/1.1\r\nHost: {url.netloc}\r\nContent-Type: application/json\r\n"
@@ -166,8 +176,9 @@ async def send_request(base_url: str, model: str, req: Request, timeout_s: float
                         raise ValueError(f"stream event is not a JSON object: {msg[:100]}")
                     if "error" in event and not event.get("choices"):
                         rec.error = f"stream error: {event['error']}"
-                    if _event_has_text(event):
+                    if text := _event_text(event):
                         rec.chunk_times.append(now)
+                        rec.text += text
                     if isinstance(event.get("usage"), dict):
                         rec.output_tokens = event["usage"].get("completion_tokens")
                 if done:

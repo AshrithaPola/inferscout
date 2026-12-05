@@ -189,3 +189,26 @@ def test_sweep_writes_summary_and_requests(tmp_path):
         assert lines[0]["peak_gpu_memory_bytes"] is None
     reqs = [json.loads(l) for l in (tmp_path / "requests.jsonl").read_text().splitlines()]
     assert len(reqs) == 6 and all(r["chunk_times"][0] >= r["start"] >= 0 for r in reqs)
+
+
+def test_text_prompt_uses_chat_endpoint_and_captures_text():
+    async def go():
+        async with FakeServer(ttft_s=0.005, itl_s=0.001, responder=lambda b: "The answer is 42.") as srv:
+            rec = await send_request(srv.base_url, "fake", Request(0, [], 64, prompt_text="6 times 7?"))
+            return rec, srv.bodies[0], srv.paths[0]
+    rec, body, path = asyncio.run(go())
+    assert rec.ok, rec.error
+    assert path == "/v1/chat/completions"
+    assert body["messages"] == [{"role": "user", "content": "6 times 7?"}]
+    assert "ignore_eos" not in body and "prompt" not in body
+    assert rec.text == "The answer is 42."
+    assert len(rec.chunk_times) == 4
+
+
+def test_token_prompt_still_uses_completions_and_captures_text():
+    async def go():
+        async with FakeServer(ttft_s=0.005, itl_s=0.001) as srv:
+            rec = await send_request(srv.base_url, "fake", Request(0, [1, 2], 3))
+            return rec, srv.paths[0]
+    rec, path = asyncio.run(go())
+    assert path == "/v1/completions" and rec.text == " tok tok tok"
