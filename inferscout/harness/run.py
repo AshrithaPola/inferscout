@@ -67,7 +67,7 @@ async def sweep(base_url, model, workload, concurrency_levels, num_requests=None
     requests = generate_requests(profile, num_requests, seed)
     if warmup:  # first requests pay one-time costs (CUDA graphs capture, allocator growth): not measured
         await run_load(base_url, model, requests[:warmup], concurrency=1, timeout_s=timeout_s)
-    summaries = []
+    summaries, all_failures = [], []
     for c in concurrency_levels:
         with GpuMemorySampler() as mem:
             run = await run_load(base_url, model, requests, c, timeout_s=timeout_s)
@@ -75,10 +75,16 @@ async def sweep(base_url, model, workload, concurrency_levels, num_requests=None
         s.update(workload=workload, model=model, label=label, seed=seed,
                  measured_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
         summaries.append(s)
-        print(f"[{workload} c={c:>3}] ok {s['num_ok']}/{s['num_requests']}  "
+        failed = f"  FAILED {s['num_errors']}" if s["num_errors"] else ""
+        print(f"[{workload} c={c:>3}] ok {s['num_ok']}/{s['num_requests']}{failed}  "
               f"TTFT p50/p95 {_ms(s['ttft_s']['p50'])}/{_ms(s['ttft_s']['p95'])} ms  "
               f"ITL p50/p95 {_ms(s['itl_s']['p50'])}/{_ms(s['itl_s']['p95'])} ms  "
               f"{s['output_tokens_per_s'] or 0:,.0f} out tok/s  {s['requests_per_s'] or 0:.2f} req/s", flush=True)
+        for err in s["errors"]:
+            print(f"    error: {err}", flush=True)
+        if s["requests_chunks_ne_tokens"]:
+            print(f"    warning: {s['requests_chunks_ne_tokens']} requests had chunks != tokens (ITL is per chunk)")
+        all_failures.append(s["num_errors"])
         if out_dir is not None:
             out_dir.mkdir(parents=True, exist_ok=True)
             with open(out_dir / "summary.jsonl", "a") as f:
@@ -90,6 +96,8 @@ async def sweep(base_url, model, workload, concurrency_levels, num_requests=None
                     d["chunk_times"] = [t - run.wall_start for t in r.chunk_times]
                     d["end"] = None if r.end is None else r.end - run.wall_start
                     f.write(json.dumps({"workload": workload, "concurrency": c, **d}) + "\n")
+    if sum(all_failures):
+        print(f"WARNING: {sum(all_failures)} failed requests in this sweep; summaries only use successful ones.")
     return summaries
 
 
@@ -112,10 +120,12 @@ def main(argv=None):
     a = p.parse_args(argv)
     levels = a.concurrency or PROFILES[a.workload].concurrency_levels
     t0 = time.perf_counter()
-    asyncio.run(sweep(a.base_url, a.model, a.workload, levels, a.num_requests, a.seed, a.timeout,
-                      a.warmup, a.out, a.label))
-    print(f"done in {time.perf_counter() - t0:.0f} s")
+    summaries = asyncio.run(sweep(a.base_url, a.model, a.workload, levels, a.num_requests, a.seed,
+                                  a.timeout, a.warmup, a.out, a.label))
+    failed = sum(s["num_errors"] for s in summaries)
+    print(f"done in {time.perf_counter() - t0:.0f} s, {failed} failed requests")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

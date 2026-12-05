@@ -73,3 +73,68 @@ class FakeServer:
         finally:
             self.in_flight -= 1
             writer.close()
+
+
+class RawServer:
+    """Replies to every request with scripted raw bytes, written piece by piece.
+
+    `pieces` is a list of bytes (written and flushed one at a time) or floats (sleep that many
+    seconds). Lets tests split HTTP chunks and SSE events at arbitrary byte positions, or close
+    the connection mid-stream (the script simply ends).
+    """
+
+    def __init__(self, pieces):
+        self.pieces = pieces
+        self._server = None
+
+    @property
+    def base_url(self):
+        host, port = self._server.sockets[0].getsockname()[:2]
+        return f"http://{host}:{port}"
+
+    async def __aenter__(self):
+        self._server = await asyncio.start_server(self._handle, "127.0.0.1", 0)
+        return self
+
+    async def __aexit__(self, *exc):
+        self._server.close()
+        await self._server.wait_closed()
+
+    async def _handle(self, reader, writer):
+        try:
+            headers = {}
+            await reader.readline()
+            while (line := await reader.readline()) not in (b"\r\n", b""):
+                k, _, v = line.decode().partition(":")
+                headers[k.strip().lower()] = v.strip()
+            await reader.readexactly(int(headers.get("content-length", 0)))
+            for p in self.pieces:
+                if isinstance(p, (int, float)):
+                    await asyncio.sleep(p)
+                else:
+                    writer.write(p)
+                    await writer.drain()
+        except (ConnectionError, asyncio.IncompleteReadError):
+            pass
+        finally:
+            writer.close()
+
+
+OK_HEAD = b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n"
+
+
+def http_chunk(data: bytes) -> bytes:
+    """One HTTP/1.1 chunk: hex size, CRLF, data, CRLF."""
+    return b"%x\r\n%s\r\n" % (len(data), data)
+
+
+def token_event(text=" tok", crlf=False) -> bytes:
+    nl = b"\r\n" if crlf else b"\n"
+    return b"data: " + json.dumps({"choices": [{"index": 0, "text": text}]}).encode() + nl + nl
+
+
+def usage_event(n) -> bytes:
+    return b"data: " + json.dumps({"choices": [], "usage": {"completion_tokens": n}}).encode() + b"\n\n"
+
+
+DONE = b"data: [DONE]\n\n"
