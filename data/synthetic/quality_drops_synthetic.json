@@ -1,0 +1,14 @@
+{
+  "source": "synthetic",
+  "note": "SYNTHETIC accuracy drops (percentage points vs the fp16 baseline) so the CLI runs before Phase 2 exists. Made up, not measured. Replace with Phase 2 compare outputs (--quality-compare).",
+  "drop_points": {
+    "Qwen2.5-0.5B-Instruct": 0.0,
+    "Qwen2.5-0.5B-Instruct-AWQ": 1.5,
+    "Qwen2.5-0.5B-Instruct-GPTQ-Int8": 0.5,
+    "Qwen2.5-0.5B-Instruct-GPTQ-Int4": 3.0,
+    "Qwen2.5-1.5B-Instruct": 0.0,
+    "Qwen2.5-1.5B-Instruct-AWQ": 1.0,
+    "Qwen2.5-3B-Instruct": 0.0,
+    "Qwen2.5-3B-Instruct-AWQ": 2.5
+  }
+}

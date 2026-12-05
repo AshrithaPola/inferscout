@@ -74,6 +74,7 @@ class SearchLog:
     budget_dropped: dict[str, str] = field(default_factory=dict)
     pruned: dict[str, str] = field(default_factory=dict)
     rounds: list[dict] = field(default_factory=list)
+    measured: dict[str, dict] = field(default_factory=dict)  # candidate key -> its last measurement
     gpu_seconds: float = 0.0
     requests_sent: int = 0
     stopped_by_budget: bool = False
@@ -136,6 +137,7 @@ def search(candidates: list[Candidate], workload: Workload, constraints: Constra
             m = evaluator.evaluate(cand, workload, n_req)
             log.gpu_seconds += m.get("gpu_seconds", 0.0)
             log.requests_sent += n_req
+            log.measured[cand.key()] = m
             results.append((score(m, cand, prices, constraints), cand, m))
         results.sort(key=lambda r: r[0])
         log.rounds.append({"requests_per_config": n_req,
