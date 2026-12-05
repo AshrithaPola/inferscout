@@ -127,7 +127,6 @@ def search(candidates: list[Candidate], workload: Workload, constraints: Constra
         alive.append(cand)
 
     n_req = start_requests
-    best_metrics: dict[str, dict] = {}
     while alive:
         results = []
         for cand in alive:
@@ -137,7 +136,6 @@ def search(candidates: list[Candidate], workload: Workload, constraints: Constra
             m = evaluator.evaluate(cand, workload, n_req)
             log.gpu_seconds += m.get("gpu_seconds", 0.0)
             log.requests_sent += n_req
-            best_metrics[cand.key()] = m
             results.append((score(m, cand, prices, constraints), cand, m))
         results.sort(key=lambda r: r[0])
         log.rounds.append({"requests_per_config": n_req,
