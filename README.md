@@ -1,6 +1,6 @@
 # InferScout
 
-> **Status: early development.** Phase 0 (hardware fingerprint) is in progress on a free Colab T4.
+> **Status: early development.** Phase 0 (hardware fingerprint) is complete pending one rerun ([summary](docs/phase0-summary.md)). Phase 1 (benchmark harness) is in progress.
 
 InferScout recommends the cheapest way to serve an open LLM that still meets your **latency, budget, and quality** limits. It then checks that recommendation against real benchmarks. It targets small GPUs (NVIDIA T4, L4) and small open models (0.5B–3B parameters, such as Qwen and Llama 3.2, including their AWQ/GPTQ versions).
 
@@ -20,8 +20,8 @@ Tools such as BentoML's llm-optimizer and NVIDIA's AIConfigurator already find f
 
 | Phase | Name | Description | Status |
 |---|---|---|---|
-| 0 | Hardware fingerprint | PyTorch microbenchmarks: matmul throughput, memory bandwidth, GPU memory | In progress |
-| 1 | Benchmark harness | vLLM × concurrency × quantization across workload profiles (chat, long-prompt RAG, batch). Measures TTFT, inter-token latency, p50/p95, throughput, peak GPU memory | Not started |
+| 0 | Hardware fingerprint | PyTorch microbenchmarks: matmul throughput, memory bandwidth, GPU memory | Complete pending step 5 rerun ([summary](docs/phase0-summary.md)) |
+| 1 | Benchmark harness | vLLM × concurrency × quantization across workload profiles (chat, long-prompt RAG, batch). Measures TTFT, inter-token latency, p50/p95, throughput, peak GPU memory | In progress: CPU-tested harness, first GPU run pending ([design](docs/phase1-design.md)) |
 | 2 | Quality eval | Accuracy for each quantization setting | Not started |
 | 3 | Predictor | Roofline model built from the fingerprint, with prediction error vs. measured results | Not started |
 | 4 | Recommender | Predictor pruning, successive halving, constraints, bottleneck explanations, break-even vs. API | Not started |
@@ -31,7 +31,7 @@ See [docs/project-plan.md](docs/project-plan.md) for the detailed plan.
 
 ## Results
 
-_No results yet._
+Phase 0 (T4 hardware fingerprint): see [docs/phase0-summary.md](docs/phase0-summary.md). Sustained fp16 throughput is ~20.5 TFLOPS (32% of the 65 TFLOPS spec, limited by the 70 W power cap), memory bandwidth is 241.9 GB/s (76% of spec), and ~14.4 GiB of the 16 GB is usable.
 
 ## Budget tracker
 

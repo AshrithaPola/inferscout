@@ -13,6 +13,26 @@ One entry per experiment. Newest at the top.
 - **Why:** The explanation for the result, including where my prediction was wrong.
 - **Interview-ready one-liner:** One sentence I could say in an interview.
 
+## 2026-10-31: Usable GPU memory (PROVISIONAL: rerun after fix)
+
+- **Phase:** 0 (Hardware fingerprint), step 5
+- **Experiment:** Colab T4, commit 743271c, `experiments/phase0/05_memory.py` in a fresh process. Read nvidia-smi before touching CUDA, after creating the CUDA context, and after a first 1024×1024 fp16 matmul (loads cuBLAS). Then allocated `uint8` tensors (256 MiB chunks, then 2 MiB chunks) until out-of-memory, and summed them.
+- **What I predicted:** _(not recorded at the time; fill in if remembered)_
+- **What happened (provisional, rerun after fix):**
+  - nvidia-smi used: before / +context / +cuBLAS = **0 / 105 / 153 MiB**
+  - CUDA context: **105 MiB**. cuBLAS (first matmul): **48 MiB**.
+  - Usable by tensors: **14.42 GiB** = 99.0% of the 14.56 GiB CUDA total, 90.1% of the 16 GiB on the box.
+  - Free left when full: **8 MiB**. Allocator reserved when full: **14.43 GiB**.
+  - The script then **crashed** on `assert usable_bytes <= free_after_cublas_bytes`, before saving anything. These numbers exist only in the Colab output.
+- **Why (crash):**
+  - PyTorch does not return freed tensor memory to the driver. Its caching allocator keeps freed blocks and reuses them for the next allocation, because asking the driver (`cudaMalloc`) is slow. `torch.cuda.memory_allocated()` counts bytes behind live tensors; `torch.cuda.memory_reserved()` counts everything the allocator holds from the driver. The difference is the cache.
+  - nvidia-smi and `torch.cuda.mem_get_info()` ask the driver, so cached blocks count as **used** there. If any of the test matmul's memory was still cached when `free_after_cublas` was read, those bytes were missing from "free", but the grab loop got them back from the cache. Result: usable > free_after_cublas, even though nothing is wrong with the GPU.
+  - Example: 4 MiB cached after the matmul. Driver free = X. The grab loop gets X from the driver plus 4 MiB from the cache = X + 4 MiB > X.
+  - Caveat: the script already calls `empty_cache()` after the matmul, which should release unused cached blocks. So the cache may not be the whole story. The fixed script records `allocated/reserved/cached_after_cublas_bytes` and prints "usable − free after setup" so the rerun shows the actual size of the gap.
+- **Fix (2026-12-05):** the check is now `usable <= free_after_cublas + cached_after_cublas + 32 MiB`, implemented as the pure function `check_usable_memory()` with unit tests on a simulated GPU (`tests/test_memory.py`). Results are saved **before** the checks, so a failed check prints the problem and exits non-zero without losing data.
+- **What the numbers already mean (if the rerun confirms them):** a model server on a T4 gets ~14.4 GiB for weights + KV cache + activations, not 16 GB. A 3B fp16 model (~6 GB = ~5.6 GiB of weights) leaves ~8.8 GiB for KV cache and activations.
+- **Interview-ready one-liner:** "Out of a '16 GB' T4, PyTorch could fill 14.42 GiB. ECC and the driver take ~1.4 GiB, and the CUDA context plus cuBLAS another ~150 MiB. My first sanity check failed because the driver counts PyTorch's cached-but-free blocks as used, so I fixed the accounting and made the script save results before checking."
+
 ## 2026-10-31: Matmul throughput (fp32 / fp16 sweep + 30 s sustained burst)
 
 - **Phase:** 0 (Hardware fingerprint), step 4
