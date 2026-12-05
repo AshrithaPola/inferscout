@@ -9,6 +9,8 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from inferscout.fingerprint.specs import GPU_SPECS
+
 ROOT = Path(__file__).resolve().parents[2]
 GIB = 2**30
 
@@ -28,16 +30,14 @@ class GPU:
         return self.fp16_tflops * 1e12 / (self.bandwidth_gbps * 1e9)
 
 
-# T4: 320 Tensor Cores x 128 fp16 FLOPs/clock x 1.59 GHz (the value stored in matmul_tesla_t4.json).
-SPEC_T4 = GPU(
-    name="Tesla T4", fp16_tflops=65.13, bandwidth_gbps=320.0, total_memory_bytes=16 * GIB,
-    source="spec, not measured: T4 spec-sheet values as recorded in Phase 0 (65 TFLOPS fp16 Tensor Core, 320 GB/s, 16 GB, 70 W)",
-)
-# L4: NVIDIA lists 242 TFLOPS fp16 Tensor Core "shown with sparsity"; dense is half: 121.
-SPEC_L4 = GPU(
-    name="NVIDIA L4", fp16_tflops=121.0, bandwidth_gbps=300.0, total_memory_bytes=24 * GIB,
-    source="spec, not measured: https://www.nvidia.com/en-us/data-center/l4/ (fetched 2026-12-05: 242 TFLOPS fp16 with sparsity -> 121 dense, 300 GB/s, 24 GB, 72 W)",
-)
+def _from_spec(key: str) -> GPU:
+    sp = GPU_SPECS[key]
+    return GPU(name=sp["name"], fp16_tflops=sp["fp16_tflops"], bandwidth_gbps=sp["bandwidth_gbps"],
+               total_memory_bytes=sp["memory_bytes"], source=sp["source"])
+
+
+SPEC_T4 = _from_spec("T4")
+SPEC_L4 = _from_spec("L4")
 SPECS = {"t4": SPEC_T4, "l4": SPEC_L4}
 
 

@@ -19,8 +19,11 @@ import torch
 from inferscout.fingerprint import update_fingerprint
 from inferscout.fingerprint.memory import check_usable_memory, measure_usable_memory
 
+from inferscout.fingerprint.specs import lookup
+
 GIB = 2**30
-BOX_BYTES = 16 * GIB  # the "16 GB" on the T4 spec sheet (physical GDDR6)
+_spec = lookup(torch.cuda.get_device_name())
+BOX_BYTES = _spec["memory_bytes"] if _spec else None  # physical memory on the spec sheet (16 GB T4, 24 GB L4)
 
 r = measure_usable_memory()
 if r["already_initialized"]:
@@ -39,7 +42,7 @@ def mib(x):
     return "None" if x is None else f"{x / 2**20:,.0f} MiB"
 
 
-print(f"Physical on the box:               {BOX_BYTES / GIB:.2f} GiB")
+print(f"Physical on the box (spec):        {'unknown' if BOX_BYTES is None else f'{BOX_BYTES / GIB:.2f} GiB'}")
 print(f"Total visible to CUDA:             {r['total_bytes'] / GIB:.2f} GiB  (after ECC + driver reserve, step 2)")
 print(f"nvidia-smi used: before / +context / +cuBLAS: "
       f"{mib(r['smi_used_before_bytes'])} / {mib(r['smi_used_after_context_bytes'])} / "
@@ -50,7 +53,8 @@ print(f"Allocator after cuBLAS: allocated / reserved / cached: "
       f"{mib(r['allocated_after_cublas_bytes'])} / {mib(r['reserved_after_cublas_bytes'])} / "
       f"{mib(r['cached_after_cublas_bytes'])}")
 print(f"Usable by torch tensors:           {r['usable_bytes'] / GIB:.2f} GiB  "
-      f"= {100 * r['usable_bytes'] / r['total_bytes']:.1f}% of total, {100 * r['usable_bytes'] / BOX_BYTES:.1f}% of the box")
+      f"= {100 * r['usable_bytes'] / r['total_bytes']:.1f}% of total"
+      + ("" if BOX_BYTES is None else f", {100 * r['usable_bytes'] / BOX_BYTES:.1f}% of the box"))
 print(f"Usable - free after setup:         {(r['usable_bytes'] - r['free_after_cublas_bytes']) / 2**20:+,.1f} MiB")
 print(f"Free left when full:               {mib(r['free_when_full_bytes'])}")
 print(f"Allocator reserved when full:      {r['reserved_when_full_bytes'] / GIB:.2f} GiB")
