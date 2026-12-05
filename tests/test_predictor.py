@@ -185,3 +185,10 @@ def test_long_context_decode_never_compute_bound_message():
     assert compute_bound_batch(m, gpu, 1304) == float("inf")
     p = predict(m, gpu, 1280, 48, 8)
     assert "at any batch size" in p.explanations[0]
+
+
+def test_cli_table(capsys):
+    from inferscout.predictor.cli import main as cli_main
+    cli_main(["--model", "Qwen2.5-0.5B-Instruct", "--gpu", "l4", "-c", "1", "16"])
+    out = capsys.readouterr().out
+    assert "spec, not measured" in out and "| 1 |" in out and "| 16 |" in out and "At concurrency 16" in out

@@ -17,7 +17,7 @@ This is the project's only planned paid step. CLAUDE.md caps the whole project a
 1. PRs merged; T4 Phase 0 complete, including the step 5 rerun; Phase 1, 2 and 4 work on T4 data.
 2. Quality (Phase 2) runs on the free T4, not the L4. The same model weights give essentially the same answers on either GPU, so paying to rerun GSM8K on the L4 adds little.
 3. Decide which model variants to benchmark on the L4: the T4 recommendation plus the top 2–3 alternatives from its search log.
-4. Write predictions for the L4 **from the L4 spec**: `load_gpu("l4")` returns spec values until an L4 fingerprint exists. Example: `python -m inferscout.predictor.error` against a T4 summary file with `--gpu l4`. These predictions, made before the run, are what Phase 5 validates.
+4. Write predictions for the L4 **from the L4 spec** (`--gpu l4` uses spec values until an L4 fingerprint exists), e.g. `python -m inferscout.predictor.cli --model Qwen2.5-0.5B-Instruct-AWQ --gpu l4 --prompt 160 --output 192 -c 1 4 16 64`. Save the output in the learning log. These predictions, made before the run, are what Phase 5 validates.
 
 ## On the L4 (~2.5 h)
 
