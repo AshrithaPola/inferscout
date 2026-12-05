@@ -1,0 +1,4 @@
+# GPU-side extras for Colab/Kaggle (NVIDIA GPU required). Not needed for the CPU tests.
+# Colab already ships torch; installing vllm pulls its own pinned torch build.
+-r requirements.txt
+vllm
