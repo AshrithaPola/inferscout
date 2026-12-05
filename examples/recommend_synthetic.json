@@ -1,0 +1,19 @@
+{
+  "source": "synthetic",
+  "note": "Demo spec. Uses the SyntheticEvaluator (roofline x fixed factors) and synthetic prices, so the output is an example of the report format, not a real recommendation.",
+  "workload": {"name": "chat", "prompt_len": 160, "output_len": 192},
+  "models": ["Qwen2.5-0.5B-Instruct", "Qwen2.5-0.5B-Instruct-AWQ", "Qwen2.5-0.5B-Instruct-GPTQ-Int4",
+             "Qwen2.5-1.5B-Instruct", "Qwen2.5-1.5B-Instruct-AWQ", "Qwen2.5-3B-Instruct", "Qwen2.5-3B-Instruct-AWQ"],
+  "gpus": ["t4", "l4"],
+  "concurrency": [1, 4, 16, 64],
+  "constraints": {"ttft_p95_max_ms": 200, "itl_p95_max_ms": 40, "min_output_tokens_per_s": 500, "max_gpu_hourly_usd": 1.0},
+  "quality": {
+    "Qwen2.5-0.5B-Instruct": "pass", "Qwen2.5-0.5B-Instruct-AWQ": "pass (inconclusive)", "Qwen2.5-0.5B-Instruct-GPTQ-Int4": "fail",
+    "Qwen2.5-1.5B-Instruct": "pass", "Qwen2.5-1.5B-Instruct-AWQ": "pass (inconclusive)",
+    "Qwen2.5-3B-Instruct": "pass", "Qwen2.5-3B-Instruct-AWQ": "pass"
+  },
+  "quality_source": "synthetic: made-up verdicts for the demo, not Phase 2 results",
+  "prices": "data/pricing/synthetic_example_prices.json",
+  "evaluator": {"type": "synthetic", "latency_factor": 2.0, "throughput_factor": 0.5},
+  "search": {"eta": 2, "start_requests": 16, "max_requests_per_config": 256}
+}
