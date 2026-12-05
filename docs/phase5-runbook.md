@@ -6,9 +6,9 @@
 
 This is the project's only planned paid step. CLAUDE.md caps the whole project at $30, with ~$20 reserved for this.
 
-- **Estimated GPU time:** ~3 hours of L4 (plan below: ~2.5 h of work plus slack).
-- **Estimated price:** on-demand L4 instances at GPU clouds have been roughly **$0.40–$1.00 per hour**. This range is from Claude's general knowledge, **not checked against any provider today**. Look up the current price on the provider's pricing page before renting.
-- **Estimated cost:** 3 h × $0.40–$1.00 = **~$1.20–$3.00**, well inside the $20 reserve. Even at 3× the high estimate it stays under $10.
+- **Estimated GPU time:** ~3 hours of L4 (plan below: ~2.5 h of work plus slack), hard cap 5 h.
+- **Price (verified 2026-12-05, [`data/pricing.yaml`](../data/pricing.yaml)):** RunPod L4 $0.44/h (Community Cloud) or $0.69/h (Secure Cloud), on-demand, billed per second.
+- **Estimated cost:** $1.32–$2.07 for 3 h; $2.20–$3.45 at the 5 h cap. Storage charges are not included (not verified). Well inside the $20 reserve. Full per-run plan: [`docs/gpu-runbook.md`](gpu-runbook.md).
 - **Biggest real risk: paying for an idle instance.** Set a timer, and stop the instance as soon as the results are downloaded.
 - Log the session in the README budget tracker (date / provider / GPU / hours / cost).
 
