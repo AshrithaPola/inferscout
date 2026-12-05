@@ -1,0 +1,88 @@
+"""Workload profiles: what requests the harness sends.
+
+A profile fixes the distribution of prompt and output lengths (in tokens) and how many requests
+to send. Requests are generated from a fixed seed, so every run of a profile sends exactly the same
+requests: differences between runs come from the server config, not from the inputs.
+
+Prompts are lists of random token IDs, sent to the OpenAI-compatible /v1/completions endpoint,
+which accepts token IDs directly. That fixes the prompt length exactly without needing the model's
+tokenizer on the client. Output length is fixed with max_tokens plus vLLM's ignore_eos=True, so
+the model can't stop early and every config generates the same number of tokens.
+"""
+
+import random
+from dataclasses import dataclass
+
+DEFAULT_SEED = 1234
+
+# Token IDs are drawn from this range. Below ~1000 are mostly special/control tokens and short
+# byte pieces in Qwen/Llama vocabularies; 20000 is well inside every target vocab (>=128k).
+TOKEN_ID_RANGE = (1000, 20000)
+
+
+@dataclass(frozen=True)
+class WorkloadProfile:
+    name: str
+    description: str
+    prompt_tokens: tuple[int, int]  # inclusive (min, max), sampled uniformly
+    output_tokens: tuple[int, int]  # inclusive (min, max), sampled uniformly
+    num_requests: int  # requests per concurrency level
+    concurrency_levels: tuple[int, ...]  # default sweep
+
+
+@dataclass(frozen=True)
+class Request:
+    index: int
+    prompt_token_ids: list[int]
+    max_tokens: int
+
+    @property
+    def prompt_len(self) -> int:
+        return len(self.prompt_token_ids)
+
+
+PROFILES = {
+    "chat": WorkloadProfile(
+        name="chat",
+        description="Interactive chat: short prompt, medium answer. Latency (TTFT, ITL) matters most.",
+        prompt_tokens=(64, 256),
+        output_tokens=(128, 256),
+        num_requests=64,
+        concurrency_levels=(1, 2, 4, 8, 16),
+    ),
+    "rag": WorkloadProfile(
+        name="rag",
+        description="Long-prompt RAG: retrieved context in the prompt, short answer. Prefill dominates, so TTFT matters most.",
+        prompt_tokens=(1024, 1536),
+        output_tokens=(32, 64),
+        num_requests=32,
+        concurrency_levels=(1, 2, 4, 8),
+    ),
+    "batch": WorkloadProfile(
+        name="batch",
+        description="Offline batch: many requests, nobody waiting on one. Total throughput (tokens/s) matters most.",
+        prompt_tokens=(128, 512),
+        output_tokens=(128, 256),
+        num_requests=256,
+        concurrency_levels=(16, 32, 64),
+    ),
+}
+
+
+def generate_requests(profile: WorkloadProfile, num_requests: int | None = None,
+                      seed: int = DEFAULT_SEED) -> list[Request]:
+    """The same (profile, num_requests, seed) always gives the same requests."""
+    rng = random.Random(f"{profile.name}:{seed}")  # per-profile stream: changing one profile doesn't shift another
+    n = profile.num_requests if num_requests is None else num_requests
+    requests = []
+    for i in range(n):
+        prompt_len = rng.randint(*profile.prompt_tokens)
+        max_tokens = rng.randint(*profile.output_tokens)
+        prompt = [rng.randint(*TOKEN_ID_RANGE) for _ in range(prompt_len)]
+        requests.append(Request(index=i, prompt_token_ids=prompt, max_tokens=max_tokens))
+    return requests
+
+
+def max_model_len_needed(profile: WorkloadProfile) -> int:
+    """Longest prompt + output the profile can produce: the server's max_model_len must be at least this."""
+    return profile.prompt_tokens[1] + profile.output_tokens[1]
