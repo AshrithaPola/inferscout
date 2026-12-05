@@ -109,24 +109,24 @@ Model: `Qwen/Qwen2.5-0.5B-Instruct`, 494,032,768 params, fp16. GPU: Tesla T4 fin
 | KV-cache capacity (upper bound) | 988,201 tokens ≈ 617 max-length rag requests (1600 tokens) | pool / KV bytes per token |
 | ITL floor, concurrency 1 | 4.08 ms (≤ 245 tokens/s per user) | weights / 241.9 GB/s |
 
-TTFT floor at concurrency 1 (prefill only, no queueing): 2 × params × prompt tokens / FLOP/s.
+TTFT floor at concurrency 1 (prefill only, no queueing): (2 × transformer-layer params × prompt tokens + 2 × embedding params for the last token) / FLOP/s.
 
 | Prompt tokens | Sustained (20.52 TFLOPS) | Burst (31.98 TFLOPS) |
 |---|---|---|
-| 64 | 3.1 ms | 2.0 ms |
-| 160 | 7.7 ms | 4.9 ms |
-| 256 | 12.3 ms | 7.9 ms |
-| 1,024 | 49.3 ms | 31.6 ms |
-| 1,280 | 61.6 ms | 39.5 ms |
-| 1,536 | 74.0 ms | 47.5 ms |
+| 64 | 2.2 ms | 1.4 ms |
+| 160 | 5.6 ms | 3.6 ms |
+| 256 | 8.9 ms | 5.7 ms |
+| 1,024 | 35.7 ms | 22.9 ms |
+| 1,280 | 44.7 ms | 28.7 ms |
+| 1,536 | 53.6 ms | 34.4 ms |
 
 What to check in the run:
 
 - **Weights:** vLLM's startup log reports the model's memory use; expect ~0.92 GiB.
 - **KV cache:** vLLM's startup log reports the KV-cache size / number of GPU blocks. Expect somewhat below 11.31 GiB / 988k tokens, because vLLM also reserves memory for activations measured during its profiling pass. The gap is that activation reservation.
 - **ITL at concurrency 1:** ≥ 4.08 ms. A measured p50 of, say, 8 ms would mean the GPU spends about half of each decode step on reading weights and the rest on overhead (kernel launches, sampling, scheduling). For a model this small, overhead may dominate.
-- **TTFT for `chat` (64–256 tokens):** the compute floor is only 3–12 ms, so measured TTFT will likely be dominated by fixed per-request overhead, not prefill. For `rag` (1024–1536 tokens) the floor is 49–74 ms, so prefill should be visible: TTFT should grow roughly linearly with prompt length.
-- **Known formula bias:** 2 × params × tokens counts the 136M-parameter embedding table (28% of this model's parameters) as matmul work, but the input embedding is a table lookup. With tied embeddings the same matrix is the output projection, which in prefill only runs for the last token. So the TTFT floor here is up to ~28% too high for this model; Phase 3 should count only the transformer-block matmuls.
+- **TTFT for `chat` (64–256 tokens):** the compute floor is only ~2–9 ms, so fixed per-request overhead, not prefill, will likely dominate measured TTFT. For `rag` (1024–1536 tokens) the floor is ~36–54 ms, so prefill should be visible: TTFT should grow roughly linearly with prompt length.
+- **Formula (fixed 2026-12-05, session 4):** prefill FLOPs count only the transformer-layer weights for every prompt token, plus the output projection (the tied 136M-parameter embedding matrix) for the last token only. The input embedding is a table lookup. The first version of this table counted the embedding for every token, which made the TTFT floors ~38% too high for this model (e.g. 74.0 ms instead of 53.6 ms at 1,536 tokens).
 - **KV-cache pressure will not appear with this model.** The largest sweep (`batch` at concurrency 64, up to 768 tokens each) needs ≤ ~49k tokens of KV cache, about 5% of the predicted pool. If throughput flattens, the cause is something else (compute, scheduling, CPU/HTTP overhead). Testing KV pressure needs a bigger model or longer contexts.
 
 ## Next-session Colab cell (prepared, not yet run)
