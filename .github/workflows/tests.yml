@@ -1,0 +1,23 @@
+# CPU-only test run. Free for public repositories.
+# torch is not installed: no test needs it (tests/test_memory.py stubs it), and skipping it
+# saves a ~200 MB+ download per run.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pytest
+      - run: python -m pytest -q
