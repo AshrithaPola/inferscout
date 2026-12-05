@@ -131,7 +131,7 @@ What to check in the run:
 
 ## Next-session Colab cell (prepared, not yet run)
 
-Free Colab T4 runtime ($0). Expected time: ~5 min install, ~2 min model load, ~5–10 min of benchmarks.
+The same steps (plus the step 5 rerun) are in [notebooks/phase1_run.ipynb](../notebooks/phase1_run.ipynb). Free Colab T4 runtime ($0). Expected time: ~5 min install, ~2 min model load, ~5–10 min of benchmarks.
 
 ```python
 # --- Cell 1: setup (Runtime > Change runtime type > T4 GPU) ---
