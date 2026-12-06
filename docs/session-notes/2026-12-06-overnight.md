@@ -100,3 +100,8 @@ Branch `auto/overnight` (already existed, at the same commit as `auto/build-ahea
 - New [`docs/writeup.md`](../writeup.md): the project write-up. Summary of findings, setup, one section per phase with the real T4 numbers, the predictor's error at each modeling step (roofline only → + step overhead → + TTFT model → simulator, in-sample and out-of-sample), the recommendation with the synthetic-price caveat, what has not been measured yet, limitations, and how to reproduce. Every number was checked against the committed results, the learning log or the phase docs.
 - README: CI badge, new status line linking the write-up, a Quick start (install, tests, `inferscout recommend` on the real data, `html-report`), a Phase 3 error table, stretch-goal status, Phase 5 status, and an updated repository layout (`ci/`, `reports/`, `charts/`).
 - Corrected "first seconds" to "first ~15 ms" for the burst rate in the HTML report (Phase 0 summary: the burst lasts ~15 ms).
+
+### 8. `docs/interview-guide.md` (03:11–03:16)
+
+- New [`docs/interview-guide.md`](../interview-guide.md): a 60-second summary; the core concepts explained technically (prefill vs decode, roofline and ridge point, batching, KV cache, continuous batching, AWQ, TTFT/ITL/TPOT/p95, closed vs open loop, paired statistics); per phase what / why / result / lessons; nine likely questions with answers; a table of numbers to remember. It collects the learning log's one-liners and the earlier sessions' "For interviews" notes, updated with today's results.
+- Per the rules, it has no metaphors (CLAUDE.md asks for them when teaching in conversation; the overnight rules exclude them from docs).
