@@ -30,7 +30,7 @@ def test_has_every_section_and_labels(report):
 
 def test_accuracy_table_is_all_ok(report):
     section = report.split("id=predictor>")[1].split("<h2")[0]
-    assert section.count("<span class=ok>ok</span>") == 18 and "class=bad" not in section
+    assert section.count("<span class=ok>ok</span>") == 23 and "class=bad" not in section
 
 
 def test_chart_links_resolve(report):

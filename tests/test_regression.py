@@ -106,7 +106,7 @@ def test_committed_runs_pass_the_accuracy_limits():
     results = accuracy_check(json.loads((ROOT / "ci/predictor_accuracy.json").read_text()))
     bad = [r for r in results if r["status"] != "ok"]
     assert not bad, bad
-    assert len(results) == 18
+    assert len(results) == 23
 
 
 def test_accuracy_check_fails_when_a_limit_is_too_tight():
