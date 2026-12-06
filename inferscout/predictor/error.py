@@ -98,18 +98,29 @@ def main(argv=None):
     p.add_argument("summary", type=Path)
     p.add_argument("--model", required=True)
     p.add_argument("--gpu", default="t4")
-    p.add_argument("--calibrate", action="store_true", help="fit per-step overhead from this data (in-sample)")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--calibrate", action="store_true",
+                   help="fit per-step overhead from this data's lowest-concurrency rows (in-sample)")
+    g.add_argument("--step-overhead-ms", type=float, help="apply a fixed per-step overhead, e.g. one "
+                   "fitted on another run (out-of-sample)")
     a = p.parse_args(argv)
     m, gpu = load_model(a.model), load_gpu(a.gpu)
     rows = [r for r in load_summary(a.summary) if r.get("num_ok")]
-    overhead = 0.0
+    overhead, note = 0.0, ""
     if a.calibrate:
         overhead = calibrate_step_overhead(m, gpu, [(*mean_lengths(r), r["concurrency"], r["itl_s"]["p50"]) for r in rows])
+        note = " (calibrated in-sample)"
+    elif a.step_overhead_ms is not None:
+        overhead, note = a.step_overhead_ms / 1e3, " (given)"
     table = error_table(rows, m, gpu, overhead)
     sources = sorted({e["source"] for e in table})
     header = (f"Prediction error: {m.name} on {gpu.name} ({gpu.source}); data source: {', '.join(sources)}; "
-              f"step overhead {1e3 * overhead:.2f} ms" + (" (calibrated in-sample)" if a.calibrate else ""))
+              f"step overhead {1e3 * overhead:.2f} ms{note}")
     print(to_markdown(table, mean_abs_rel_error(table), header))
+    if any(r.get("source") != "synthetic" and not r.get("prompts_fresh_per_level") for r in rows):
+        print("\nCaveat: this run reused the same prompts at every concurrency level, and vLLM's prefix "
+              "cache was on, so TTFT after a workload's first level (and of its first warm-up-sized "
+              "requests) can be from cached prompts. Treat those TTFT values as too low.")
 
 
 if __name__ == "__main__":

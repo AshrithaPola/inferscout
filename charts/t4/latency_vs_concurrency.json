@@ -1,0 +1,34 @@
+{
+  "source": "measured",
+  "series": {
+    "fp16 T4": [
+      {
+        "concurrency": 1,
+        "ttft_p95_ms": 40.321448000059945,
+        "itl_p95_ms": 8.03821225002821,
+        "itl_p50_ms": 5.87492050004812,
+        "output_tokens_per_s": 163.34834366794706,
+        "prompt_len": 166.046875,
+        "output_len": 190.671875
+      },
+      {
+        "concurrency": 4,
+        "ttft_p95_ms": 81.1142670000152,
+        "itl_p95_ms": 8.66845224996382,
+        "itl_p50_ms": 6.154395999999451,
+        "output_tokens_per_s": 589.9064405054651,
+        "prompt_len": 166.046875,
+        "output_len": 190.671875
+      },
+      {
+        "concurrency": 16,
+        "ttft_p95_ms": 97.29820515004235,
+        "itl_p95_ms": 18.853578200037187,
+        "itl_p50_ms": 8.398774999932357,
+        "output_tokens_per_s": 1533.0756162073567,
+        "prompt_len": 166.046875,
+        "output_len": 190.671875
+      }
+    ]
+  }
+}

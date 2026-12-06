@@ -152,6 +152,30 @@ def test_calibration_recovers_known_overhead():
     assert calibrate_step_overhead(m, gpu, []) == 0.0
 
 
+def test_calibration_uses_low_concurrency_rows():
+    m, gpu = load_model("Qwen2.5-0.5B-Instruct"), load_gpu("t4")
+    gap = {1: 0.002, 4: 0.003, 16: 0.004, 32: 0.008}  # gap grows with batch, as on the real T4
+    rows = [(160, 192, c, decode_step(m, gpu, c, 256).time_s + g) for c, g in gap.items()]
+    assert calibrate_step_overhead(m, gpu, rows) == pytest.approx(0.002)
+    assert calibrate_step_overhead(m, gpu, rows, max_concurrency=None) == pytest.approx(0.0035)
+    assert calibrate_step_overhead(m, gpu, rows[2:]) == pytest.approx(0.004)  # no c=1: lowest present
+
+
+def test_calibrated_t4_fp16_overhead_reproduces_from_committed_run():
+    import json
+    from pathlib import Path
+
+    from inferscout.predictor.error import mean_lengths
+    from inferscout.predictor.roofline import CALIBRATED_STEP_OVERHEAD_S
+    path = Path(__file__).resolve().parents[1] / "experiments/phase1/results/qwen2.5-0.5b_fp16_t4/summary.jsonl"
+    rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    assert all(r.get("source", "measured") != "synthetic" for r in rows)
+    m = load_model("Qwen2.5-0.5B-Instruct")
+    gpu = load_gpu(str(path.parents[3] / "phase0/results/fingerprint_tesla_t4.json"))
+    fit = calibrate_step_overhead(m, gpu, [(*mean_lengths(r), r["concurrency"], r["itl_s"]["p50"]) for r in rows])
+    assert fit == pytest.approx(CALIBRATED_STEP_OVERHEAD_S[("t4", "fp16")], abs=5e-6)
+
+
 def synthetic_row(concurrency, itl_p50, ttft_p50, tok_s):
     return {"source": "synthetic", "workload": "chat", "concurrency": concurrency, "num_ok": 10,
             "prompt_tokens_total": 1600, "output_tokens_total": 1920,

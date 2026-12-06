@@ -32,6 +32,17 @@ MB = 1e6
 # fit it by comparing measured vs predicted TTFT of a quantized model on a long-prompt workload.
 DEQUANT_COMPUTE_OVERHEAD = 0.0
 
+# Fixed per-step overhead fitted with calibrate_step_overhead() from measured vLLM runs (pass it as
+# predict(..., step_overhead_s=...)). Key: (gpu key, model label). Each value is reproduced from the
+# committed summary by tests/test_predictor.py, so it can't drift from the data.
+# - ("t4", "fp16"): Qwen2.5-0.5B-Instruct, vLLM 0.34.0, Colab T4, 2026-12-06 run
+#   (experiments/phase1/results/qwen2.5-0.5b_fp16_t4/summary.jsonl), c=1 rows: chat gap 1.77 ms,
+#   rag gap 2.35 ms -> median 2.06 ms.
+# - ("t4", "awq"): not calibrated yet (AWQ results not committed).
+CALIBRATED_STEP_OVERHEAD_S = {
+    ("t4", "fp16"): 0.00206,
+}
+
 
 @dataclass(frozen=True)
 class Step:
@@ -198,9 +209,23 @@ def explain(m: ModelArch, gpu: GPU, p: Prediction, pf: Step, ds: Step, avg_ctx: 
     return out
 
 
-def calibrate_step_overhead(m: ModelArch, gpu: GPU, measured: list[tuple[int, int, int, float]]) -> float:
+def calibrate_step_overhead(m: ModelArch, gpu: GPU, measured: list[tuple[int, int, int, float]],
+                            max_concurrency: int | None = 1) -> float:
     """Fit the fixed per-step overhead from measured (prompt_len, output_len, concurrency, itl_p50_s):
-    median of (measured ITL p50 - roofline step time), floored at 0."""
+    median of (measured ITL p50 - roofline step time), floored at 0.
+
+    Only rows with concurrency <= max_concurrency are used (if there are none, the rows at the lowest
+    concurrency present); None uses every row. Reason: on the T4 the gap grows with the batch
+    (Qwen2.5-0.5B fp16: ~2 ms at c=1, 4.1 ms at c=16, 8.0 ms at c=32), so it is not only a fixed cost
+    per step; there is also a cost per running sequence that the roofline does not model. Fitting a
+    single constant on all rows would overstate the fixed part, e.g. 2.76 ms vs 2.06 ms for that run.
+    """
+    if max_concurrency is not None and measured:
+        low = [r for r in measured if r[2] <= max_concurrency]
+        if not low:
+            cmin = min(r[2] for r in measured)
+            low = [r for r in measured if r[2] == cmin]
+        measured = low
     gaps = sorted(itl - decode_step(m, gpu, c, p + n / 2).time_s for p, n, c, itl in measured)
     if not gaps:
         return 0.0
