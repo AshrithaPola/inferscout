@@ -177,3 +177,11 @@ Run on a free Colab T4 with `notebooks/phase1_poisson.ipynb` at `8939843`, $0. K
 - **Not run:** Colab refused a GPU ("usage limits") after the morning runs. The old Poisson session was terminated first; the refusal stayed. Run 4c when the free quota is back (usually within a day).
 - **CI:** the Poisson run is now a fifth accuracy check (limits: TTFT p50 11%, p95 22%, ITL p50 19%, p95 24%, throughput 6%; same rule, today's error rounded up + 5 points). 23 limits total.
 - **Docs:** write-up has a new "Open-loop traffic" section; README stretch-goal status, interview guide, runbook and the HTML report (now predicted / measured) updated. 245 tests, ruff, mypy pass.
+
+## Afternoon, part 3: TTFT diagnosis on Kaggle (2026-12-06, ~14:25-14:50)
+
+- Colab's free GPU quota was used up, so with Ashritha's OK a Kaggle account was set up on polaashritha@gmail.com (Google sign-in; she did the phone verification) and Run 4c ran there: GPU T4 x2 (one used), ~12 minutes, $0. Session stopped afterwards.
+- **Attention backend:** FlashAttention 2 needs compute capability ≥ 8.0; the T4 is 7.5, so vLLM uses TRITON_ATTN (same lines in the Colab log).
+- **Client vs server:** 2–4 ms of TTFT is outside vLLM, scheduler queue ~0. Chat at 14 req/s on Kaggle: TTFT p95 54.8 ms (Colab: 116.4, prediction 67.6). The miss tracks the host, most likely CPU load on the Colab VM (inference, not a controlled test).
+- **Prefill vs length:** quadratic above 512 tokens (fits within 6 ms; linear misses by 31 ms). Simulator 5–11% slow at 768–2000 tokens. Unexplained step 256 → 512 tokens (18 → 59 ms).
+- Results: `experiments/phase1/results/ttft_diagnosis.md`, raw in `ttft_diagnosis_kaggle_t4/`. Write-up (new "Why prefill is slow on the T4" section), interview guide, runbook, Poisson comparison updated.
