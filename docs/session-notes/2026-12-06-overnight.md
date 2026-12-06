@@ -169,3 +169,11 @@ Run on a free Colab T4 with `notebooks/phase1_poisson.ipynb` at `8939843`, $0. K
 - Misses: chat TTFT p95 under-predicted at 8-14 req/s (116 vs 68 ms at 14), and chat ITL p50 at 14 req/s over-predicted by 22% (per-sequence overhead extrapolated past 32 sequences).
 - Replay validation: TTFT p50 5%, TTFT p95 16%, ITL p50 13%, ITL p95 18%, throughput 0% mean absolute error.
 - Not done yet: learning-log entry (write together), CI accuracy limits for the open-loop run, README/write-up numbers.
+
+## Afternoon, part 2 (2026-12-06, ~14:10-14:45)
+
+- **Chat TTFT p95 miss, first analysis (no GPU):** the client sent every request within 8 ms of the planned Poisson schedule, so "client sends late" is ruled out. The slowest first tokens at 14 req/s happened when ~52 requests were in flight (level mean ~39), not after bursts of arrivals (requests in the preceding 50 ms: 1.6 vs 1.8 overall). Still open: is the time inside vLLM (API server with ~60 streams) or in the client reading them?
+- **New `inferscout diagnose`** (`inferscout/harness/diagnose.py`, 6 tests): `split` scrapes vLLM's `/metrics` histograms (its own TTFT, queue time, prefill time) before and after each open-loop level and compares with the client's TTFT; `prefill` sweeps prompt length one request at a time. Notebook `notebooks/phase1_diagnose.ipynb`, runbook "Run 4c".
+- **Not run:** Colab refused a GPU ("usage limits") after the morning runs. The old Poisson session was terminated first; the refusal stayed. Run 4c when the free quota is back (usually within a day).
+- **CI:** the Poisson run is now a fifth accuracy check (limits: TTFT p50 11%, p95 22%, ITL p50 19%, p95 24%, throughput 6%; same rule, today's error rounded up + 5 points). 23 limits total.
+- **Docs:** write-up has a new "Open-loop traffic" section; README stretch-goal status, interview guide, runbook and the HTML report (now predicted / measured) updated. 245 tests, ruff, mypy pass.

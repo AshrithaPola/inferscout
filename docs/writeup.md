@@ -1,6 +1,6 @@
 # InferScout: serving a small open LLM on a T4 under latency, cost and quality limits
 
-**Status (2026-12-06):** Phases 0–4 measured on a free Colab T4. The open-loop traffic run and the paid L4 validation (Phase 5) have not run yet; their predictions are committed in advance. Total spend so far: $0.
+**Status (2026-12-06):** Phases 0–4 measured on a free Colab T4, plus an open-loop (Poisson) traffic run that tested predictions committed before it. The paid L4 validation (Phase 5) has not run yet; its predictions are committed in advance. Total spend so far: $0.
 
 InferScout answers one question: *given a latency limit, an hourly budget and a minimum quality, what is the cheapest way to serve an open model?* It measures the GPU, benchmarks real serving configurations, scores each quantization setting on a task, predicts the configurations it hasn't measured, and reports how wrong those predictions were.
 
@@ -10,6 +10,7 @@ InferScout answers one question: *given a latency limit, an hourly budget and a 
 - **The T4 delivers a third of its spec.** Sustained fp16 matmul throughput is 20.5 TFLOPS (32% of the 65 TFLOPS spec) under the 70 W power cap, and memory bandwidth is 241.9 GB/s (76% of spec).
 - **A roofline model alone was 44–113% off; with three calibrated constants it is within 8–12%.** Per-step overhead (2.25 ms), a prefill model fitted on single requests, and a per-sequence cost bring the mean absolute error of TTFT, inter-token latency and throughput down to 4–12%, including on a model the constants were not fitted on.
 - **Quantization speedups are smaller than the bit width suggests for small models.** The roofline predicted a 2.1× AWQ decode speedup, not 4×, because the fp16 embedding matrix is 59% of the bytes AWQ reads per step. Measured: 1.5×, because each decode step also pays ~2.3 ms of fixed overhead that quantization doesn't shrink.
+- **Predictions committed before a run mostly held.** For open-loop Poisson traffic, the simulator (fitted only on closed-loop runs) predicted throughput within 2% at every rate and the rag tail-latency jump almost exactly (TTFT p95 776 vs 786 ms, ITL p95 172 vs 172 ms at 3 requests/s). It under-predicted chat TTFT p95 at high load (68 vs 116 ms at 14 requests/s), which is not explained yet.
 - **A benchmark bug can look like a result.** Reusing prompts across concurrency levels let vLLM's prefix cache skip prefills, which made long-prompt TTFT look 5× better under load (45 ms vs 232 ms). The harness now sends fresh prompts at every level.
 
 ## Setup
@@ -103,9 +104,26 @@ The predictor is built from first principles and then calibrated on the measured
 
 The search itself (successive halving) measured 240 requests over 3 rounds for 14 candidates, after the quality gate removed 7.
 
+## Open-loop traffic: predictions committed first, then measured
+
+The closed-loop runs keep a fixed number of clients, so a slow server automatically receives less load. Real users don't wait for each other. The harness's open-loop mode sends requests at Poisson arrival times (independent random gaps at a fixed average rate). The simulator's predictions for chat at 2, 8 and 14 requests/s and rag at 1–4 requests/s were committed in [`experiments/phase1/predictions/poisson_fp16_t4.md`](../experiments/phase1/predictions/poisson_fp16_t4.md) before the run, with every constant fitted on the closed-loop runs only. The run (free Colab T4, 1,280 requests, 0 failed) is in [`experiments/phase1/results/poisson_vs_predictions.md`](../experiments/phase1/results/poisson_vs_predictions.md).
+
+| workload | rate | TTFT p95 pred / meas (ms) | ITL p50 pred / meas (ms) | ITL p95 pred / meas (ms) | out tok/s pred / meas |
+|---|---|---|---|---|---|
+| chat | 2 req/s | 37.9 / 46.6 | 6.76 / 6.0 | 7.57 / 8.1 | 378 / 379 |
+| chat | 14 req/s | 67.6 / 116.4 | 15.75 / 12.9 | 24.65 / 27.2 | 2,503 / 2,546 |
+| rag | 2 req/s | 379.1 / 379.6 | 6.88 / 7.0 | 7.67 / 12.8 | 104 / 104 |
+| rag | 3 req/s | 776.4 / 785.7 | 7.95 / 9.5 | 172.16 / 171.7 | 157 / 156 |
+| rag | 4 req/s | 940.4 / 863.1 | 8.50 / 11.6 | 263.86 / 232.4 | 186 / 185 |
+
+Three of the four written claims held: rag TTFT p95 doubles between 2 and 3 requests/s; rag ITL p95 jumps to ~170 ms once a ~170 ms prefill often lands between two of another request's tokens; throughput tracks the offered load. The fourth held only in part: chat does not queue (61 requests in flight at 14 requests/s, as predicted), but its TTFT p95 was 116 ms, not under 70 ms. Replaying the recorded send times, the simulator's mean absolute error is TTFT p50 5%, TTFT p95 16%, ITL p50 13%, ITL p95 18%, throughput 0%. This run is now one of the CI accuracy checks.
+
+The two misses, and what is known about them:
+- **Chat ITL at 14 requests/s over-predicted by 22%.** The per-sequence cost (0.191 ms) was fitted with at most 32 running sequences; this level had ~60, and the cost appears to grow less than linearly beyond that. Listed in advance as a risk.
+- **Chat TTFT p95 under-predicted at 8–14 requests/s.** The client was ruled out as a late sender: the recorded send times are within 8 ms of the planned schedule. The slow first tokens cluster where the most requests were in flight (~52 vs a mean of ~39), not after bursts of arrivals. Whether the extra time is inside vLLM (its API server handling ~60 streams) or in the client reading them is open; `notebooks/phase1_diagnose.ipynb` separates the two using vLLM's own TTFT, queue and prefill histograms. It has not run yet.
+
 ## What has not been measured yet
 
-- **Open-loop traffic.** The harness can send Poisson arrivals at a fixed average rate (independent users) instead of closed-loop clients. The simulator's predictions for chat at 2, 8 and 14 requests/s and rag at 1–4 requests/s are committed in [`experiments/phase1/predictions/poisson_fp16_t4.md`](../experiments/phase1/predictions/poisson_fp16_t4.md), before the run. Main claims: chat does not queue up to 14 requests/s but its ITL rises from 6.8 to 15.8 ms; rag TTFT p95 doubles between 2 and 3 requests/s.
 - **The L4 (Phase 5).** A paid run on a rented L4 (estimated $1.32–$3.45 on RunPod, not yet approved) will repeat the fingerprint and the sweeps with one script (`scripts/runpod_l4.sh`). The predictor's L4 numbers are already committed ([`experiments/phase5/predictions/`](../experiments/phase5/predictions/README.md)), so the T4-to-L4 transfer error will be a real out-of-sample test. Main claims: chat barely speeds up (1.05–1.15×, because host-side overhead dominates a 0.5B model's decode step) and rag speeds up most (2.45× at c = 4 for fp16), if attention runs at the same fraction of peak as on the T4.
 - **Larger models.** Only the 0.5B model was measured. Configurations for 1.5B and 3B (fp16 and AWQ) exist and are predicted, not measured.
 
@@ -122,7 +140,7 @@ The search itself (successive halving) measured 240 requests over 3 rounds for 1
 ```bash
 git clone https://github.com/AshrithaPola/inferscout.git && cd inferscout
 pip install -e ".[dev]"
-python -m pytest -q                          # CPU-only tests (239 on 2026-12-06)
+python -m pytest -q                          # CPU-only tests (245 on 2026-12-06)
 inferscout regression accuracy               # predictor and simulator error on the committed runs
 inferscout simulate --validate experiments/phase1/results/qwen2.5-0.5b_awq_t4/requests.jsonl \
     --model Qwen2.5-0.5B-Instruct-AWQ --label fp16 --kv-capacity 954368

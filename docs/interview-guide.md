@@ -70,13 +70,13 @@ Three checks. The queueing part of the TTFT model has no fitted parameters, so T
 Higher sustained FLOP rate and bandwidth (spec 121 dense TFLOPS fp16, 300 GB/s; the fingerprint will measure the real values). The 0.5B model should stay overhead-dominated in decode, so ITL should improve less than bandwidth alone suggests. Prefill should improve more if FlashAttention is available on the L4 (Ada), which my attention calibration would have to absorb. The committed predictions (experiments/phase5/predictions/) say chat throughput rises only 1.05–1.15× and rag at c = 4 about 2.5×; the run will show whether that holds.
 
 **Why closed-loop benchmarks first?**
-They are easy to reason about and reproduce: fixed concurrency, fixed in-flight count. Their weakness is that a slow server lowers its own load, so they hide queueing. That is why the open-loop mode exists, with predictions committed before its first run.
+They are easy to reason about and reproduce: fixed concurrency, fixed in-flight count. Their weakness is that a slow server lowers its own load, so they hide queueing. That is why the open-loop mode exists. I committed the simulator's predictions before the first open-loop run: throughput came within 2% at every rate, and the rag tail-latency jump at 3 requests/s matched almost exactly (TTFT p95 776 vs 786 ms). The miss was chat TTFT p95 at 14 requests/s: 68 ms predicted, 116 ms measured. I checked the client sent on time, so the next step is splitting client time from server time with vLLM's own metrics.
 
 **How does the search save GPU time?**
 Roofline pruning removes configurations whose best case already fails a limit, at no GPU cost. Successive halving spends requests on the survivors in rounds, halving the field each round. With 8 survivors: 512 requests instead of 1,024 for the same final measurement on the winner. On the real T4 data: 14 candidates, 7 removed by the quality gate, 240 requests over 3 rounds.
 
 **What does CI check?**
-Unit tests (239 on 2026-12-06, CPU only), ruff and mypy, and two regression checks: the predictor's and simulator's errors on the committed real runs must stay under fixed limits, and any rerun of a configuration must stay within tolerance of its original. A code change that makes the model worse fails the build.
+Unit tests (245 on 2026-12-06, CPU only), ruff and mypy, and two regression checks: the predictor's and simulator's errors on the committed real runs must stay under fixed limits, and any rerun of a configuration must stay within tolerance of its original. A code change that makes the model worse fails the build.
 
 **What would you do with more budget?**
 Run the L4 validation (planned at $1.32–$3.45), profile one prefill to confirm the attention hypothesis, measure 1.5B and 3B models where the KV cache and bandwidth matter more, and repeat runs to put real error bars on the regression tolerances.
@@ -94,4 +94,5 @@ Run the L4 validation (planned at $1.32–$3.45), profile one prefill to confirm
 | rag TTFT c = 1, fp16 | 186 ms (roofline floor 47 ms) |
 | GSM8K fp16 / AWQ | 41.5% / 30.5% (drop 11.0, CI 3.4–18.6) |
 | Simulator error on AWQ (out-of-sample) | TTFT p50 10%, p95 12%, ITL p50 9%, throughput 4% |
+| Open-loop run vs predictions | throughput within 2%; rag TTFT p95 at 3 req/s 776 pred / 786 meas; chat TTFT p95 at 14 req/s 68 pred / 116 meas |
 | Spend so far | $0 |
