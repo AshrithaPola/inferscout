@@ -131,8 +131,10 @@ def test_calibrated_constants_reproduce_from_committed_run(label, model):
 
 def test_replays_exact_lengths_from_requests_jsonl():
     groups = load_requests_jsonl(RUNS / "qwen2.5-0.5b_fp16_t4/requests.jsonl")
-    assert set(groups) == {("chat", 1), ("chat", 4), ("chat", 16), ("rag", 1), ("rag", 4), ("batch", 32)}
-    assert len(groups[("chat", 1)]) == 64 and len(groups[("batch", 32)]) == 128
+    assert set(groups) == {("chat", 1, None), ("chat", 4, None), ("chat", 16, None), ("rag", 1, None),
+                           ("rag", 4, None), ("batch", 32, None)}
+    assert len(groups[("chat", 1, None)]) == 64 and len(groups[("batch", 32, None)]) == 128
+    assert all(r.arrival_s is None for g in groups.values() for r in g)
 
 
 def test_out_of_sample_awq_validation():

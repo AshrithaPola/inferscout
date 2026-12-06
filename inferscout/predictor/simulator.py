@@ -337,25 +337,32 @@ def fit_per_seq_overhead(m: ModelArch, gpu: GPU, cost: CostModel,
     return max(0.0, sum(x * y for x, y in zip(xs, ys)) / sum(x * x for x in xs))
 
 
-def load_requests_jsonl(path: Path | str) -> dict[tuple[str, int], list[SimRequest]]:
-    """Group a Phase 1 requests.jsonl by (workload, concurrency), keeping each request's real
-    prompt length and max_tokens, so the simulator replays the exact lengths."""
-    groups: dict[tuple[str, int], list[SimRequest]] = {}
+LevelKey = tuple[str, int, float | None]  # (workload, concurrency, arrival rate); rate None = closed loop
+
+
+def load_requests_jsonl(path: Path | str) -> dict[LevelKey, list[SimRequest]]:
+    """Group a Phase 1 requests.jsonl by (workload, concurrency, arrival rate), keeping each
+    request's real prompt length and max_tokens, so the simulator replays the exact lengths. For
+    open-loop (Poisson) levels each request's recorded send time becomes its arrival time."""
+    groups: dict[LevelKey, list[SimRequest]] = {}
     with open(path) as f:
         for line in f:
             if not line.strip():
                 continue
             r = json.loads(line)
-            key = (r.get("workload", "?"), int(r["concurrency"]))
-            groups.setdefault(key, []).append(SimRequest(index=int(r["index"]), prompt_len=int(r["prompt_len"]),
-                                                         output_len=int(r.get("output_tokens") or r["max_tokens"])))
+            rate = r.get("arrival_rate_rps")
+            key = (r.get("workload", "?"), int(r["concurrency"]), rate)
+            groups.setdefault(key, []).append(SimRequest(
+                index=int(r["index"]), prompt_len=int(r["prompt_len"]),
+                output_len=int(r.get("output_tokens") or r["max_tokens"]),
+                arrival_s=float(r["start"]) if rate is not None else None))
     return groups
 
 
 def validate(path: Path | str, m: ModelArch, gpu: GPU, cost: CostModel, engine: EngineConfig,
              summary_path: Path | str | None = None) -> list[dict]:
-    """Simulate every (workload, concurrency) group of a measured run and pair it with the measured
-    summary row (from summary.jsonl next to requests.jsonl unless given)."""
+    """Simulate every (workload, concurrency or arrival rate) level of a measured run and pair it
+    with the measured summary row (from summary.jsonl next to requests.jsonl unless given)."""
     path = Path(path)
     summary_path = Path(summary_path) if summary_path else path.parent / "summary.jsonl"
     measured = {}
@@ -363,12 +370,19 @@ def validate(path: Path | str, m: ModelArch, gpu: GPU, cost: CostModel, engine: 
         for line in f:
             if line.strip():
                 r = json.loads(line)
-                measured[(r.get("workload"), r["concurrency"])] = r
+                measured[(r.get("workload"), r["concurrency"], r.get("arrival_rate_rps"))] = r
     out = []
-    for (wl, c), reqs in sorted(load_requests_jsonl(path).items(), key=lambda kv: (kv[0][0], kv[0][1])):
-        sim = simulate(m, gpu, reqs, engine, cost, concurrency=c).summary()
-        out.append({"workload": wl, "concurrency": c, "simulated": sim, "measured": measured.get((wl, c))})
+    for (wl, c, rate), reqs in sorted(load_requests_jsonl(path).items(),
+                                      key=lambda kv: (kv[0][0], kv[0][1], kv[0][2] or 0)):
+        sim = simulate(m, gpu, reqs, engine, cost, concurrency=None if rate is not None else c).summary()
+        out.append({"workload": wl, "concurrency": c, "arrival_rate_rps": rate, "simulated": sim,
+                    "measured": measured.get((wl, c, rate))})
     return out
+
+
+def _level_label(r: dict) -> str:
+    rate = r.get("arrival_rate_rps")
+    return f"{rate:g} req/s" if rate is not None else str(r["concurrency"])
 
 
 ROWS = [("TTFT p50", ("ttft_s", "p50"), 1e3), ("TTFT p95", ("ttft_s", "p95"), 1e3),
@@ -383,7 +397,7 @@ def _get(d, path):
 
 
 def validation_markdown(rows: list[dict]) -> tuple[str, dict]:
-    head = "| workload | C | " + " | ".join(f"{n} sim / meas" for n, _, _ in ROWS) + " |"
+    head = "| workload | C or rate | " + " | ".join(f"{n} sim / meas" for n, _, _ in ROWS) + " |"
     lines = [head, "|---|---|" + "---|" * len(ROWS)]
     errs: dict[str, list[float]] = {n: [] for n, _, _ in ROWS}
     for r in rows:
@@ -397,46 +411,113 @@ def validation_markdown(rows: list[dict]) -> tuple[str, dict]:
             errs[name].append(abs(e))
             fmt = "{:,.0f}" if scale == 1 else "{:.1f}"
             cells.append(f"{fmt.format(s * scale)} / {fmt.format(mm * scale)} ({100 * e:+.0f}%)")
-        lines.append(f"| {r['workload']} | {r['concurrency']} | " + " | ".join(cells) + " |")
+        lines.append(f"| {r['workload']} | {_level_label(r)} | " + " | ".join(cells) + " |")
     mare = {k: sum(v) / len(v) for k, v in errs.items() if v}
     lines += ["", "Mean absolute relative error: " + ", ".join(f"{k} {100 * v:.0f}%" for k, v in mare.items())]
     return "\n".join(lines), mare
 
 
+def predict_levels(m: ModelArch, gpu: GPU, cost: CostModel, engine: EngineConfig, workload: str,
+                   arrival_rates: list[float] | None = None, concurrency: list[int] | None = None,
+                   num_requests: int | None = None, seed: int | None = None) -> list[dict]:
+    """Simulate the exact requests the harness would send for this workload: the same lengths
+    (generate_requests) and, for open loop, the same Poisson send times (poisson_arrivals)."""
+    from inferscout.harness.workloads import DEFAULT_SEED, PROFILES, generate_requests, poisson_arrivals
+    seed = DEFAULT_SEED if seed is None else seed
+    base = generate_requests(PROFILES[workload], num_requests, seed)
+    out = []
+    for rate in arrival_rates or []:
+        times = poisson_arrivals(len(base), rate, seed)
+        reqs = [SimRequest(r.index, r.prompt_len, r.max_tokens, arrival_s=t) for r, t in zip(base, times)]
+        res = simulate(m, gpu, reqs, engine, cost, concurrency=None)
+        out.append({"workload": workload, "concurrency": 0, "arrival_rate_rps": rate, "simulated": res.summary(),
+                    "max_in_flight": _max_in_flight(res)})
+    for c in concurrency or []:
+        reqs = [SimRequest(r.index, r.prompt_len, r.max_tokens) for r in base]
+        res = simulate(m, gpu, reqs, engine, cost, concurrency=c)
+        out.append({"workload": workload, "concurrency": c, "arrival_rate_rps": None, "simulated": res.summary(),
+                    "max_in_flight": c})
+    return out
+
+
+def _max_in_flight(res: SimResult) -> int:
+    from inferscout.harness.client import max_in_flight
+    return max_in_flight(res.records)
+
+
+def prediction_markdown(rows: list[dict]) -> str:
+    lines = ["| workload | C or rate | TTFT p50 / p95 (ms) | ITL p50 / p95 (ms) | TPOT mean (ms) | e2e p95 (s) | "
+             "out tok/s | req/s | max in flight | max waiting | preemptions |",
+             "|---|---|---|---|---|---|---|---|---|---|---|"]
+    for r in rows:
+        sm = r["simulated"]
+        lines.append(
+            f"| {r['workload']} | {_level_label(r)} | {1e3 * sm['ttft_s']['p50']:.1f} / {1e3 * sm['ttft_s']['p95']:.1f} | "
+            f"{1e3 * sm['itl_s']['p50']:.2f} / {1e3 * sm['itl_s']['p95']:.2f} | {1e3 * sm['tpot_s']['mean']:.2f} | "
+            f"{sm['e2e_s']['p95']:.2f} | {sm['output_tokens_per_s']:,.0f} | {sm['requests_per_s']:.2f} | "
+            f"{r['max_in_flight']} | {sm['max_waiting']} | {sm['preemptions']} |")
+    return "\n".join(lines)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--validate", type=Path, required=True, help="a Phase 1 requests.jsonl to replay")
+    mode = p.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--validate", type=Path, help="a Phase 1 requests.jsonl to replay against its summary")
+    mode.add_argument("--workload", help="predict this workload profile (chat, rag, batch)")
+    p.add_argument("--arrival-rate", type=float, nargs="+", help="predict mode: Poisson rates (requests/s)")
+    p.add_argument("--concurrency", type=int, nargs="+", help="predict mode: closed-loop concurrency levels")
+    p.add_argument("--num-requests", type=int, help="predict mode: default the profile's num_requests")
+    p.add_argument("--seed", type=int, help="predict mode: default the harness default seed")
+    p.add_argument("--json", type=Path, help="predict mode: also write the predictions to this file")
     p.add_argument("--model", required=True)
     p.add_argument("--gpu", default="t4")
     p.add_argument("--label", required=True, help="calibration key, e.g. fp16 or awq")
     p.add_argument("--calibration-gpu", default="t4", help="GPU key of the calibration constants")
     p.add_argument("--per-seq-overhead-ms", type=float, help="default: the calibrated value for --label")
-    p.add_argument("--fit-per-seq", action="store_true", help="fit the per-sequence overhead on this run's "
-                   "summary (in-sample for ITL at concurrency > 1)")
+    p.add_argument("--fit-per-seq", action="store_true", help="validate mode: fit the per-sequence overhead on "
+                   "this run's summary (in-sample for ITL at concurrency > 1)")
     p.add_argument("--kv-capacity", type=int, help="KV cache tokens (vLLM prints it at startup)")
     p.add_argument("--gpu-memory-utilization", type=float, default=0.85)
     p.add_argument("--max-num-batched-tokens", type=int, default=MAX_NUM_BATCHED_TOKENS)
     p.add_argument("--single-efficiency", action="store_true", help="use the one-efficiency prefill "
                    "calibration instead of the split linear/attention one")
     a = p.parse_args(argv)
+    if a.workload and not (a.arrival_rate or a.concurrency):
+        p.error("--workload needs --arrival-rate and/or --concurrency")
+    if a.arrival_rate and any(r <= 0 for r in a.arrival_rate):
+        p.error("--arrival-rate values must be > 0")
     m, gpu = load_model(a.model), load_gpu(a.gpu)
     given = None if a.per_seq_overhead_ms is None else a.per_seq_overhead_ms / 1e3
     cost = CostModel.calibrated(a.calibration_gpu, a.label, given, split_attention=not a.single_efficiency)
     note = f"per-seq overhead {1e3 * cost.per_seq_overhead_s:.3f} ms ({'given' if given is not None else 'calibrated'})"
-    if a.fit_per_seq:
-        summ = [json.loads(x) for x in (a.validate.parent / "summary.jsonl").read_text().splitlines() if x.strip()]
+    if a.fit_per_seq and a.validate:
+        from inferscout.harness.metrics import is_closed_loop
         from inferscout.predictor.error import mean_lengths
-        ps = fit_per_seq_overhead(m, gpu, cost, [(*mean_lengths(r), r["concurrency"], r["itl_s"]["p50"]) for r in summ])
+        summ = [json.loads(x) for x in (a.validate.parent / "summary.jsonl").read_text().splitlines() if x.strip()]
+        ps = fit_per_seq_overhead(m, gpu, cost, [(*mean_lengths(r), r["concurrency"], r["itl_s"]["p50"])
+                                                 for r in summ if is_closed_loop(r) and r.get("num_ok")])
         cost = replace(cost, per_seq_overhead_s=ps)
         note = f"per-seq overhead {1e3 * ps:.3f} ms (fitted in-sample)"
     eng = engine_for(m, gpu, a.gpu_memory_utilization, a.kv_capacity, max_num_batched_tokens=a.max_num_batched_tokens)
-    table, _ = validation_markdown(validate(a.validate, m, gpu, cost, eng))
-    print(f"Simulated vs measured: {m.name} on {gpu.name} ({gpu.source}); step overhead "
-          f"{1e3 * cost.step_overhead_s:.2f} ms, {note}, prefill efficiency {cost.prefill_efficiency:.3f} "
-          f"(attention {cost.attention_efficiency or cost.prefill_efficiency:.4f}), "
-          f"client overhead {1e3 * cost.client_overhead_s:.2f} ms, KV {eng.kv_capacity_tokens:,} tokens, "
-          f"token budget {eng.max_num_batched_tokens}\n")
-    print(table)
+    header = (f"{m.name} on {gpu.name} ({gpu.source}); step overhead {1e3 * cost.step_overhead_s:.2f} ms, {note}, "
+              f"prefill efficiency {cost.prefill_efficiency:.3f} (attention "
+              f"{cost.attention_efficiency or cost.prefill_efficiency:.4f}), client overhead "
+              f"{1e3 * cost.client_overhead_s:.2f} ms, KV {eng.kv_capacity_tokens:,} tokens, token budget "
+              f"{eng.max_num_batched_tokens}")
+    if a.validate:
+        table, _ = validation_markdown(validate(a.validate, m, gpu, cost, eng))
+        print(f"Simulated vs measured: {header}\n")
+        print(table)
+        return
+    rows = predict_levels(m, gpu, cost, eng, a.workload, a.arrival_rate, a.concurrency, a.num_requests, a.seed)
+    print(f"Simulator PREDICTION (not measured): {header}\n")
+    print(prediction_markdown(rows))
+    if a.json:
+        a.json.parent.mkdir(parents=True, exist_ok=True)
+        payload = {"source": "prediction (simulator), not measured", "header": header, "model": m.name,
+                   "gpu": gpu.name, "label": a.label, "cost_model": cost.__dict__, "engine": eng.__dict__,
+                   "levels": rows}
+        a.json.write_text(json.dumps(payload, indent=1) + "\n")
 
 
 if __name__ == "__main__":

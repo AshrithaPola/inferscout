@@ -17,6 +17,7 @@ import argparse
 import json
 from pathlib import Path
 
+from inferscout.harness.metrics import is_closed_loop
 from inferscout.predictor.gpu import GPU, load_gpu
 from inferscout.predictor.model import ModelArch, load_model
 from inferscout.predictor.roofline import calibrate_step_overhead, predict
@@ -55,7 +56,7 @@ def error_table(rows: list[dict], m: ModelArch, gpu: GPU, step_overhead_s: float
                 prefill_calibration: PrefillCalibration | None = None) -> list[dict]:
     table = []
     for row in rows:
-        if row.get("num_ok", 0) == 0:
+        if row.get("num_ok", 0) == 0 or not is_closed_loop(row):
             continue
         p_len, o_len = mean_lengths(row)
         pred = predict(m, gpu, p_len, o_len, row["concurrency"], step_overhead_s,
@@ -114,7 +115,7 @@ def main(argv=None):
                    "concurrency-1 requests (e.g. another model's run: out-of-sample)")
     a = p.parse_args(argv)
     m, gpu = load_model(a.model), load_gpu(a.gpu)
-    rows = [r for r in load_summary(a.summary) if r.get("num_ok")]
+    rows = [r for r in load_summary(a.summary) if r.get("num_ok") and is_closed_loop(r)]
     overhead, note = 0.0, ""
     if a.calibrate:
         overhead = calibrate_step_overhead(m, gpu, [(*mean_lengths(r), r["concurrency"], r["itl_s"]["p50"]) for r in rows])

@@ -231,3 +231,40 @@ async def run_load(base_url: str, model: str, requests: list[Request], concurren
     wall_end = time.perf_counter()
     records.sort(key=lambda r: r.index)
     return RunResult(concurrency=concurrency, wall_start=wall_start, wall_end=wall_end, records=records)
+
+
+async def run_open_loop(base_url: str, model: str, requests: list[Request], send_times_s: list[float],
+                        timeout_s: float = 600.0, extra_body: dict | None = None) -> RunResult:
+    """Send request i at send_times_s[i] seconds after the start, whether or not earlier requests
+    have finished (open loop, e.g. Poisson arrivals). Unlike run_load, the number in flight is not
+    capped: if the server falls behind, requests pile up and TTFT grows, which is the point.
+
+    RunResult.concurrency is 0 for open-loop runs. Each record's `start` is when it was actually
+    sent, so a late send (event loop busy) shows up in the data instead of being hidden."""
+    if len(send_times_s) != len(requests):
+        raise ValueError("need one send time per request")
+    wall_start = time.perf_counter()
+
+    async def one(req: Request, at: float) -> RequestRecord:
+        delay = wall_start + at - time.perf_counter()
+        if delay > 0:
+            await asyncio.sleep(delay)
+        return await send_request(base_url, model, req, timeout_s, extra_body)
+
+    records = list(await asyncio.gather(*(one(r, t) for r, t in zip(requests, send_times_s))))
+    wall_end = time.perf_counter()
+    records.sort(key=lambda r: r.index)
+    return RunResult(concurrency=0, wall_start=wall_start, wall_end=wall_end, records=records)
+
+
+def max_in_flight(records: list[RequestRecord]) -> int:
+    """Largest number of requests that were sent but not yet finished at the same time."""
+    events = []
+    for r in records:
+        end = r.end if r.end is not None else (r.chunk_times[-1] if r.chunk_times else r.start)
+        events += [(r.start, 1), (end, -1)]
+    cur = best = 0
+    for _, d in sorted(events, key=lambda e: (e[0], e[1])):
+        cur += d
+        best = max(best, cur)
+    return best
