@@ -5,7 +5,8 @@ Write these down BEFORE the run, then compare with the measurements. All are sim
 - KV-cache bytes per token = 2 (K and V) x layers x KV heads x head dim x dtype bytes
 - KV-cache capacity = (vLLM's memory budget - weights - fixed overhead) / KV bytes per token
 - ITL floor at concurrency 1 = weight bytes / measured bandwidth (every decode step reads all weights)
-- TTFT floor = 2 x params x prompt tokens / sustained fp16 FLOP/s (prefill is compute-bound)
+- TTFT floor = (2 x transformer-layer params x prompt tokens + output projection for the last token)
+  / sustained fp16 FLOP/s (prefill is compute-bound; the input embedding lookup costs no FLOPs)
 
     python -m inferscout.harness.predict            # Qwen2.5-0.5B-Instruct on the T4 fingerprint
 """
@@ -33,7 +34,7 @@ class ModelConfig:
     num_kv_heads: int
     head_dim: int
     dtype_bytes: int = 2  # fp16 (the T4 has no bf16)
-    embedding_params: int = 0  # informational: embedding lookups are not matmuls (see ttft_floor_s)
+    embedding_params: int = 0  # excluded from per-token prefill FLOPs: the input embedding is a lookup (see ttft_floor_s)
 
 
 # Values from https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/resolve/main/config.json
@@ -89,11 +90,14 @@ def itl_floor_s(m: ModelConfig, fp: dict) -> float:
 
 
 def ttft_floor_s(m: ModelConfig, fp: dict, prompt_tokens: int, tflops_key: str = "sustained_fp16_tflops") -> float:
-    """2 FLOPs (multiply + add) per parameter per prompt token. Simplifications: ignores attention
-    FLOPs (grow with prompt length squared, small below ~2k tokens for this size) and counts the
-    embedding table as matmul work although the input embedding is a lookup, so it overestimates
-    FLOPs by up to embedding_params / params."""
-    return 2 * m.params * prompt_tokens / (fp[tflops_key] * 1e12)
+    """2 FLOPs (multiply + add) per transformer-layer parameter per prompt token, plus the output
+    projection (vocab x hidden = the tied embedding matrix) for the last token only. The input
+    embedding is a table lookup and costs no FLOPs. Ignores attention FLOPs (they grow with prompt
+    length squared; small below ~2k tokens for this size). The full roofline is in
+    inferscout/predictor/roofline.py."""
+    layer_params = m.params - m.embedding_params
+    flops = 2 * layer_params * prompt_tokens + 2 * m.embedding_params
+    return flops / (fp[tflops_key] * 1e12)
 
 
 def predictions_markdown(m: ModelConfig, fp: dict, gpu_memory_utilization: float = 0.85,
@@ -112,11 +116,15 @@ def predictions_markdown(m: ModelConfig, fp: dict, gpu_memory_utilization: float
         f"2 × {m.num_layers} layers × {m.num_kv_heads} KV heads × {m.head_dim} head dim × {m.dtype_bytes} B |",
         f"| vLLM memory budget at `--gpu-memory-utilization {gpu_memory_utilization}` | {kv['budget_bytes'] / GIB:.2f} GiB | "
         f"{gpu_memory_utilization} × {fp['total_memory_bytes'] / GIB:.2f} GiB total |",
-        f"| KV-cache pool (upper bound) | {kv['kv_cache_bytes'] / GIB:.2f} GiB | budget − weights − {kv['overhead_bytes'] / MIB:.0f} MiB context/cuBLAS; activations not subtracted |",
-        f"| KV-cache capacity (upper bound) | {kv['kv_cache_tokens']:,} tokens ≈ {kv['kv_cache_tokens'] // 1600:,} max-length rag requests (1600 tokens) | pool / KV bytes per token |",
-        f"| ITL floor, concurrency 1 | {1000 * itl:.2f} ms (≤ {1 / itl:,.0f} tokens/s per user) | weights / {fp['memory_bandwidth_gbps']} GB/s |",
+        f"| KV-cache pool (upper bound) | {kv['kv_cache_bytes'] / GIB:.2f} GiB | "
+        f"budget − weights − {kv['overhead_bytes'] / MIB:.0f} MiB context/cuBLAS; activations not subtracted |",
+        f"| KV-cache capacity (upper bound) | {kv['kv_cache_tokens']:,} tokens ≈ "
+        f"{kv['kv_cache_tokens'] // 1600:,} max-length rag requests (1600 tokens) | pool / KV bytes per token |",
+        f"| ITL floor, concurrency 1 | {1000 * itl:.2f} ms (≤ {1 / itl:,.0f} tokens/s per user) | "
+        f"weights / {fp['memory_bandwidth_gbps']} GB/s |",
         "",
-        "TTFT floor at concurrency 1 (prefill only, no queueing): 2 × params × prompt tokens / FLOP/s.",
+        "TTFT floor at concurrency 1 (prefill only, no queueing): (2 × transformer-layer params × prompt tokens "
+        "+ 2 × embedding params for the last token) / FLOP/s.",
         "",
         f"| Prompt tokens | Sustained ({fp['sustained_fp16_tflops']} TFLOPS) | Burst ({fp['burst_fp16_tflops']} TFLOPS) |",
         "|---|---|---|",

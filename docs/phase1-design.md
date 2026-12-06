@@ -41,7 +41,18 @@ Caveats, recorded so they are not mistaken for findings later:
 - **Peak GPU memory mostly reflects `--gpu-memory-utilization`.** vLLM reserves its KV-cache pool at startup, so `nvidia-smi` shows roughly `utilization × total` regardless of load. Actual KV-cache use under load comes from vLLM's `/metrics` endpoint (KV-cache usage gauge). Reading `/metrics` is left for a later step.
 - **Chunks vs. tokens.** vLLM's `/v1/completions` normally sends one token per streamed event. The client also reads the server's exact token count (`stream_options.include_usage`). If the two disagree, `requests_chunks_ne_tokens` in the summary is > 0, and ITL is then per chunk, not per token.
 - **Client clock.** Times include localhost networking and JSON parsing (well under 1 ms per event). Each request opens its own connection (`Connection: close`).
-- **Warmup.** Each sweep first sends 2 unmeasured requests: the first requests pay one-time costs (CUDA graph capture, allocator growth).
+- **Warm-up.** Before **every** concurrency level, the harness sends 4 unmeasured requests (`--warmup`) from the same profile, at that level's concurrency, to absorb one-time costs at a new batch size (kernel selection, allocator growth). Each summary row records `warmup_requests`.
+- **Fresh prompts at every level (prefix cache).** vLLM caches the KV of prompts it has seen (`enable_prefix_caching=True` by default) and skips their prefill. The T4 run at commit 1dcc2ee sent the same prompts at every level: `rag` TTFT p50 was 185 ms at c = 1 and 45 ms at c = 4, and within c = 1 the 4 requests already sent as warm-up took ~30 ms while new prompts took 130–240 ms. Now every level and every warm-up gets its own random token contents with the same lengths and `max_tokens` (`with_fresh_prompts()`), so levels stay comparable and no prompt repeats. Summary rows record `prompts_fresh_per_level: true`; `python -m inferscout.predictor.error` prints a caveat for runs without it.
+  - **How much the prefix cache had inflated the old results** (old harness at 1dcc2ee vs the clean rerun at 8264d3a, rag c = 4, which the cache affected most):
+
+    | rag, c = 4 | fp16 old → clean | AWQ old → clean |
+    |---|---|---|
+    | TTFT p50 | 45 → 232 ms | 42 → 273 ms |
+    | Output tokens/s | 432 → 180 | 577 → 193 |
+    | TPOT mean | 8.0 → 16.4 ms | 5.8 → 13.8 ms |
+    | ITL p50 | 7.5 → 7.8 ms | 5.3 → 5.6 ms |
+
+    With cached prompts, rag c = 4 looked ~5× faster to the first token and 2.4–3× higher in throughput than it is. Chat and batch moved only within run-to-run noise (chat c = 16 throughput 1,533 → 1,501 for fp16), because their short prompts make prefill a small part of each request. The committed results are the clean rerun.
 
 ## Workload profiles
 
@@ -66,6 +77,15 @@ For each (model, quantization, workload), run every concurrency level in the pro
 - At concurrency 1, decode is memory-bound: ITL ≈ weight bytes / 241.9 GB/s. Example: Qwen2.5-0.5B in fp16 has ~1 GB of weights → ≥ ~4 ms per token, so ≤ ~250 tokens/s for one user (real numbers will be worse: KV-cache reads, kernel launches, Python overhead).
 - As concurrency rises, the weights read per decode step are shared across the batch, so output tokens/s should rise roughly linearly while ITL stays nearly flat.
 - Throughput should flatten when the batch becomes compute-bound (ridge ≈ 85 FLOPs/byte sustained ⇒ batch ≈ 85 in theory), or when the KV-cache pool fills and vLLM starts queueing requests (TTFT p95 jumps). For the 0.5B model the KV pool is far larger than this sweep needs (see Predictions), so any flattening in the first run comes from compute or overhead, not KV pressure.
+
+## Open-loop (Poisson) traffic
+
+`--arrival-rate R1 R2 ...` replaces the concurrency sweep with open-loop levels: request i is sent at a fixed time from `poisson_arrivals(n, rate, seed)` (exponential gaps with mean 1 / rate), whether or not earlier requests have finished. This is how independent users behave, and it shows queueing that closed loop hides: in closed loop a slow server slows its own clients down, so the load drops exactly when the server struggles.
+
+- Each level gets fresh prompts and a closed-loop warm-up, like the concurrency sweep.
+- Summary rows carry `"traffic": "poisson"`, `arrival_rate_rps`, `offered_rps` (what the schedule actually offered) and `max_in_flight`; `concurrency` is 0. Tools that index results by concurrency (error report, recommender, charts, write-up) skip these rows via `is_closed_loop()`.
+- The schedule is deterministic in (n, rate, seed), so the simulator predicts the exact send times the harness will use: `python -m inferscout.predictor.simulator --workload chat --arrival-rate 2 8 14 ...`.
+- Predictions on record before the first open-loop run: [experiments/phase1/predictions/poisson_fp16_t4.md](../experiments/phase1/predictions/poisson_fp16_t4.md). Notebook: [notebooks/phase1_poisson.ipynb](../notebooks/phase1_poisson.ipynb).
 
 ## Results schema
 
@@ -109,24 +129,24 @@ Model: `Qwen/Qwen2.5-0.5B-Instruct`, 494,032,768 params, fp16. GPU: Tesla T4 fin
 | KV-cache capacity (upper bound) | 988,201 tokens ≈ 617 max-length rag requests (1600 tokens) | pool / KV bytes per token |
 | ITL floor, concurrency 1 | 4.08 ms (≤ 245 tokens/s per user) | weights / 241.9 GB/s |
 
-TTFT floor at concurrency 1 (prefill only, no queueing): 2 × params × prompt tokens / FLOP/s.
+TTFT floor at concurrency 1 (prefill only, no queueing): (2 × transformer-layer params × prompt tokens + 2 × embedding params for the last token) / FLOP/s.
 
 | Prompt tokens | Sustained (20.52 TFLOPS) | Burst (31.98 TFLOPS) |
 |---|---|---|
-| 64 | 3.1 ms | 2.0 ms |
-| 160 | 7.7 ms | 4.9 ms |
-| 256 | 12.3 ms | 7.9 ms |
-| 1,024 | 49.3 ms | 31.6 ms |
-| 1,280 | 61.6 ms | 39.5 ms |
-| 1,536 | 74.0 ms | 47.5 ms |
+| 64 | 2.2 ms | 1.4 ms |
+| 160 | 5.6 ms | 3.6 ms |
+| 256 | 8.9 ms | 5.7 ms |
+| 1,024 | 35.7 ms | 22.9 ms |
+| 1,280 | 44.7 ms | 28.7 ms |
+| 1,536 | 53.6 ms | 34.4 ms |
 
 What to check in the run:
 
 - **Weights:** vLLM's startup log reports the model's memory use; expect ~0.92 GiB.
 - **KV cache:** vLLM's startup log reports the KV-cache size / number of GPU blocks. Expect somewhat below 11.31 GiB / 988k tokens, because vLLM also reserves memory for activations measured during its profiling pass. The gap is that activation reservation.
 - **ITL at concurrency 1:** ≥ 4.08 ms. A measured p50 of, say, 8 ms would mean the GPU spends about half of each decode step on reading weights and the rest on overhead (kernel launches, sampling, scheduling). For a model this small, overhead may dominate.
-- **TTFT for `chat` (64–256 tokens):** the compute floor is only 3–12 ms, so measured TTFT will likely be dominated by fixed per-request overhead, not prefill. For `rag` (1024–1536 tokens) the floor is 49–74 ms, so prefill should be visible: TTFT should grow roughly linearly with prompt length.
-- **Known formula bias:** 2 × params × tokens counts the 136M-parameter embedding table (28% of this model's parameters) as matmul work, but the input embedding is a table lookup. With tied embeddings the same matrix is the output projection, which in prefill only runs for the last token. So the TTFT floor here is up to ~28% too high for this model; Phase 3 should count only the transformer-block matmuls.
+- **TTFT for `chat` (64–256 tokens):** the compute floor is only ~2–9 ms, so fixed per-request overhead, not prefill, will likely dominate measured TTFT. For `rag` (1024–1536 tokens) the floor is ~36–54 ms, so prefill should be visible: TTFT should grow roughly linearly with prompt length.
+- **Formula (fixed 2026-12-05, session 4):** prefill FLOPs count only the transformer-layer weights for every prompt token, plus the output projection (the tied 136M-parameter embedding matrix) for the last token only. The input embedding is a table lookup. The first version of this table counted the embedding for every token, which made the TTFT floors ~38% too high for this model (e.g. 74.0 ms instead of 53.6 ms at 1,536 tokens).
 - **KV-cache pressure will not appear with this model.** The largest sweep (`batch` at concurrency 64, up to 768 tokens each) needs ≤ ~49k tokens of KV cache, about 5% of the predicted pool. If throughput flattens, the cause is something else (compute, scheduling, CPU/HTTP overhead). Testing KV pressure needs a bigger model or longer contexts.
 
 ## Next-session Colab cell (prepared, not yet run)

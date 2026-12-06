@@ -1,0 +1,6 @@
+{
+  "source": "synthetic",
+  "note": "SYNTHETIC EXAMPLE VALUES for tests and demos. Not quotes and not checked against any provider. Replace with real prices you looked up (with the date and URL) before trusting any cost or break-even output.",
+  "gpu_hourly_usd": {"t4": 0.35, "l4": 0.80},
+  "api": {"name": "example-api (synthetic)", "input_usd_per_million_tokens": 0.15, "output_usd_per_million_tokens": 0.60}
+}

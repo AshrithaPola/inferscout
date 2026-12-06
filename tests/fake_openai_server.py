@@ -7,14 +7,18 @@ requests in flight so tests can check the client's concurrency limit.
 
 import asyncio
 import json
+import re
 
 
 class FakeServer:
-    def __init__(self, ttft_s=0.05, itl_s=0.01, status=200, usage=True, tokens_per_chunk=1):
+    def __init__(self, ttft_s=0.05, itl_s=0.01, status=200, usage=True, tokens_per_chunk=1, responder=None):
+        """responder(body) -> str: answer text for a request; it is streamed one word per chunk
+        (chat requests get `delta.content` events). Without it, the server sends max_tokens x " tok"."""
         self.ttft_s, self.itl_s, self.status = ttft_s, itl_s, status
         self.usage, self.tokens_per_chunk = usage, tokens_per_chunk
+        self.responder = responder
         self.in_flight = self.peak_in_flight = 0
-        self.bodies = []
+        self.bodies, self.paths = [], []
         self._server = None
 
     @property
@@ -34,7 +38,8 @@ class FakeServer:
         self.in_flight += 1
         self.peak_in_flight = max(self.peak_in_flight, self.in_flight)
         try:
-            await reader.readline()  # request line
+            request_line = (await reader.readline()).decode()
+            self.paths.append(request_line.split(" ")[1] if " " in request_line else "")
             headers = {}
             while (line := await reader.readline()) not in (b"\r\n", b""):
                 k, _, v = line.decode().partition(":")
@@ -55,17 +60,27 @@ class FakeServer:
                 writer.write(b"%x\r\n%s\r\n" % (len(data), data))
                 await writer.drain()
 
-            n = body["max_tokens"]
-            sent = 0
             await asyncio.sleep(self.ttft_s)
-            while sent < n:
-                k = min(self.tokens_per_chunk, n - sent)
-                await send_event({"choices": [{"index": 0, "text": " tok" * k}]})
-                sent += k
-                if sent < n:
-                    await asyncio.sleep(self.itl_s)
+            if self.responder is not None:
+                words = re.findall(r"\s*\S+", self.responder(body)) or [""]
+                chat = "messages" in body
+                for i, w in enumerate(words[: body["max_tokens"]]):
+                    choice = {"index": 0, "delta": {"content": w}} if chat else {"index": 0, "text": w}
+                    await send_event({"choices": [choice]})
+                    if i < len(words) - 1:
+                        await asyncio.sleep(self.itl_s)
+                n = min(len(words), body["max_tokens"])
+            else:
+                n = body["max_tokens"]
+                sent = 0
+                while sent < n:
+                    k = min(self.tokens_per_chunk, n - sent)
+                    await send_event({"choices": [{"index": 0, "text": " tok" * k}]})
+                    sent += k
+                    if sent < n:
+                        await asyncio.sleep(self.itl_s)
             if self.usage:
-                await send_event({"choices": [], "usage": {"prompt_tokens": len(body["prompt"]),
+                await send_event({"choices": [], "usage": {"prompt_tokens": len(body.get("prompt", [])),
                                                            "completion_tokens": n}})
             await send_event(b"[DONE]")
             writer.write(b"0\r\n\r\n")
