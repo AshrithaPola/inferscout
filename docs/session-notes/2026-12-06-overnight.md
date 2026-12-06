@@ -191,3 +191,4 @@ Run on a free Colab T4 with `notebooks/phase1_poisson.ipynb` at `8939843`, $0. K
 - Modal account created on polaashritha@gmail.com (Google sign-in). Without a card the Starter plan unlocks $1 of its $30 monthly credit.
 - `scripts/modal_l4.py` (reuses `runpod_l4.sh`, vLLM pinned to 0.34.0, results checkpointed to a Modal Volume every 5 min) was launched from a Kaggle CPU notebook. The image built, then Modal refused the function: "Please add a payment method to use L4 GPU functions." Nothing ran on a GPU; usage $0.01 of the free credit, $0 charged.
 - So Phase 5 cannot run on an L4 for $0 without adding a card somewhere (Modal with its free credit, or RunPod paid). Waiting on the owner's decision.
+- **Decision (16:44):** no L4 run. Phase 5 ends on the T4; README and write-up updated to say so. L4 predictions and both launch scripts stay in the repo.
