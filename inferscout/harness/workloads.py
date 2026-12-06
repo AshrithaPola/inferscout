@@ -4,6 +4,12 @@ A profile fixes the distribution of prompt and output lengths (in tokens) and ho
 to send. Requests are generated from a fixed seed, so every run of a profile sends exactly the same
 requests: differences between runs come from the server config, not from the inputs.
 
+vLLM caches the KV of prompts it has already seen (automatic prefix caching, on by default). If the
+same prompt is sent twice, the second prefill is skipped and TTFT drops several-fold, e.g. rag
+TTFT ~185 ms for a new 1024-1536-token prompt vs ~30 ms for a repeated one on the T4. So the sweep
+gives every concurrency level (and each warm-up) its own token contents with with_fresh_prompts(),
+keeping the lengths and max_tokens, which are what the latency depends on.
+
 Prompts are lists of random token IDs, sent to the OpenAI-compatible /v1/completions endpoint,
 which accepts token IDs directly. That fixes the prompt length exactly without needing the model's
 tokenizer on the client. Output length is fixed with max_tokens plus vLLM's ignore_eos=True, so
@@ -86,6 +92,23 @@ def generate_requests(profile: WorkloadProfile, num_requests: int | None = None,
         prompt = [rng.randint(*TOKEN_ID_RANGE) for _ in range(prompt_len)]
         requests.append(Request(index=i, prompt_token_ids=prompt, max_tokens=max_tokens))
     return requests
+
+
+def with_fresh_prompts(requests: list[Request], salt: str) -> list[Request]:
+    """Same index, prompt length and max_tokens; new random token IDs, deterministic in `salt`.
+
+    Different salts give prompts that differ from the first token, so none of them can hit the
+    server's prefix cache from an earlier level. Text prompts (quality eval) are returned unchanged.
+    """
+    rng = random.Random(f"fresh:{salt}")
+    out = []
+    for r in requests:
+        if r.prompt_text is not None:
+            out.append(r)
+            continue
+        out.append(Request(index=r.index, max_tokens=r.max_tokens,
+                           prompt_token_ids=[rng.randint(*TOKEN_ID_RANGE) for _ in range(r.prompt_len)]))
+    return out
 
 
 def max_model_len_needed(profile: WorkloadProfile) -> int:
