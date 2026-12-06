@@ -27,7 +27,7 @@ Each forward pass takes at least `max(FLOPs / FLOP-rate, bytes / bandwidth)` + a
 
 Closed-loop serving with C requests of p prompt / n output tokens:
 - round = C × prefill + (n − 1) × decode step; throughput = C × n / round
-- TTFT = prefill (+ half a decode step if other requests are running)
+- TTFT = prefill (+ half a decode step if other requests are running). This is the floor, used for pruning. The calibrated TTFT model below replaces it when measurements exist.
 - TPOT = ((n − 1) × decode step + (C − 1) × prefill) / (n − 1)
 - KV capacity = (utilization × memory − weights − context/cuBLAS) / KV bytes per token; if C × (p + n) exceeds it, only that many requests run and the rest queue (flagged).
 
@@ -45,6 +45,19 @@ python -m inferscout.predictor.error ... --calibrate   # fit the per-step overhe
 ```
 
 Error = (predicted − measured) / measured, per metric (TTFT p50, ITL p50, TPOT, output tokens/s), plus mean absolute relative error. Without calibration the roofline is a floor, so latency errors should be negative (too optimistic). The size of that gap is the finding: it is the fraction of time the GPU spends on something other than reading weights or doing math. Calibrating on one workload and checking the error on another gives an out-of-sample number for the write-up.
+
+## TTFT model (calibrated, `inferscout/predictor/ttft.py`)
+
+The roofline TTFT was 74-79% too low on the T4. The TTFT model has two parts:
+
+- **Prefill at concurrency 1** = `fixed + roofline_prefill / efficiency`, fitted by least squares on per-request (prompt length, TTFT) pairs at concurrency 1. Prompts of at least two lengths are required to separate the fixed part from the per-token part.
+- **TTFT at concurrency C > 1** = prefill + mean residual of the running step + one decode step. The mean residual is E[T²] / 2E[T] over one round (C prefills of length P, n − 1 decode steps of length d): `(C P² + (n − 1) d²) / (2 (C P + (n − 1) d))`. The extra decode step is the running requests' tokens, which share the step that produces the new request's first token.
+
+`predict(..., prefill_calibration=...)` uses the calibrated prefill everywhere (TTFT, round time, throughput, TPOT). Without it, every number stays a floor or ceiling, so pruning stays safe.
+
+T4 fit (Qwen2.5-0.5B, 96 requests per model): fp16 fixed 3.57 ms, efficiency 0.256; AWQ 4.32 ms, 0.250. Prefill reaches ~5.2 TFLOPS of the 20.5 sustained. Error: TTFT 12% mean absolute (fp16, queueing rows out-of-sample), 8% on AWQ with everything fitted on fp16; throughput error fell from 50% to 8%. Full tables: [experiments/phase1/results/ttft_model.md](../experiments/phase1/results/ttft_model.md).
+
+Not modeled: all C requests arriving together at the start of a level, chunked prefill splitting long prompts, preemption. These raise the measured mean and p95 above the predicted p50.
 
 ## Known limits
 
