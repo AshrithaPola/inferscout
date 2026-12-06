@@ -174,3 +174,7 @@ Use fp16 on the L4 as well (no bf16), so the T4 and L4 results compare the same 
 **Files to commit:** `experiments/phase0/results/{device_info,bandwidth,matmul,memory,fingerprint}_nvidia_l4.json` (whichever the scripts write), `experiments/phase1/results/qwen2.5-0.5b_{fp16,awq}_l4/{summary,requests}.jsonl`.
 
 **After run 5 (free):** follow the "After the run" section of [`docs/phase5-runbook.md`](phase5-runbook.md): prediction error with `--gpu l4-spec` vs `--gpu l4` (fingerprinted), the recommender over T4 + L4 results, charts, and `python -m inferscout.report.writeup`.
+
+## Run 5 (free-credit option): L4 on Modal
+
+Same steps as the RunPod script, run inside a Modal container with one L4: [`scripts/modal_l4.py`](../scripts/modal_l4.py), launched from [`notebooks/phase5_modal_launch.ipynb`](../notebooks/phase5_modal_launch.ipynb) on any CPU runtime. Modal lists the L4 at $0.000206/s (about $0.74/h, checked 2026-12-06); the Starter plan includes $30/month of free credit, so the run (capped at 150 min) should cost about $2 of credit and $0 out of pocket, provided the account has no card attached or stays inside the credit. vLLM is pinned to 0.34.0, the T4 version. Results land in the Modal Volume `inferscout-results/<run-id>/`.
