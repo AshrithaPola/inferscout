@@ -53,3 +53,17 @@ Branch `auto/overnight` (already existed, at the same commit as `auto/build-ahea
 1. Levels: chat 2/8/14 req/s × 256 requests, rag 1/2/3/4 req/s × 128, chosen from simulator sweeps to bracket the predicted knee (rag) and the predicted slowdown range (chat), and to keep the GPU part near 8 minutes.
 2. The notebook checks out `auto/overnight`, because the code only exists there until the PR is merged.
 3. Open-loop requests are sent from one asyncio loop. If the client falls behind, the recorded `start` times show it (the simulator replays the recorded times, not the planned ones).
+
+### 4. CI regression check (03:01–03:07)
+
+- New `inferscout/report/regression.py` with three subcommands:
+  - `compare BASELINE NEW`: per level (workload × concurrency or arrival rate) and metric (TTFT p50/p95, ITL p50/p95, TPOT, output tok/s), flags moves in the bad direction beyond a tolerance. Failed requests in the new run are a regression; missing and new levels are listed.
+  - `baselines`: runs `compare` for every pair in `ci/benchmark_baselines.json` (empty until a configuration is rerun).
+  - `accuracy`: recomputes the analytic predictor's and the simulator's errors on the committed real T4 runs and fails if any is above its limit in `ci/predictor_accuracy.json`. 4 checks × 4–5 metrics = 18 limits, each set to today's error rounded up + 5 points.
+- Reports go to stdout and to `$GITHUB_STEP_SUMMARY`, so they show on the Actions run page.
+- New `regression` job in `.github/workflows/tests.yml` runs `accuracy` and `baselines` on every push and PR.
+- 11 new tests (`tests/test_regression.py`), 217 total pass. Checked that every tracked `.py` file parses as Python 3.11 (the CI version) and has no 3.12-only f-string quoting.
+
+**Decisions:**
+1. Default tolerances (TTFT p50 15%, p95 30%; ITL p50 12%, p95 30%; TPOT 12%; throughput 10%) are starting values, not derived from repeat runs. The only run-to-run evidence is two Colab sessions whose step overheads differed by ~10%, so p50 tolerances sit just above that. Recorded in the code.
+2. The accuracy check guards the model against code changes, not the GPU against slowdowns: it uses committed data only, so it is deterministic and free.

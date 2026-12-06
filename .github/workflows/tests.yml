@@ -22,3 +22,21 @@ jobs:
           python-version: "3.11"
       - run: pip install pytest pyyaml matplotlib
       - run: python -m pytest -q
+
+  # Regression checks (CPU only): the calibrated predictor and simulator must stay within the
+  # error limits in ci/predictor_accuracy.json on the committed real T4 runs, and every rerun
+  # listed in ci/benchmark_baselines.json must stay within tolerance of its original. Reports
+  # appear on the Actions run page (GITHUB_STEP_SUMMARY).
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pyyaml
+      - name: Predictor accuracy on committed runs
+        run: python -m inferscout.report.regression accuracy
+      - name: Benchmark reruns vs baselines
+        run: python -m inferscout.report.regression baselines
