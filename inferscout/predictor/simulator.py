@@ -125,6 +125,7 @@ class _Seq:
     target: int = 0  # tokens to prefill: prompt (+ generated tokens after a preemption)
     prefilled: int = 0
     generated: int = 0
+    gen_in_target: int = 0  # generated tokens already counted in `target` (recompute after preemption)
     blocks: int = 0
     order: int = 0
     token_times: list[float] = field(default_factory=list)
@@ -132,7 +133,10 @@ class _Seq:
 
     @property
     def context(self) -> int:
-        return self.prefilled + (self.generated if self.prefilled >= self.target else 0)
+        """Tokens in the KV cache (or about to be): prefilled tokens, plus tokens generated since
+        the last (re)prefill once it is complete."""
+        after = self.generated - self.gen_in_target
+        return self.prefilled + (after if self.prefilled >= self.target else 0)
 
 
 @dataclass
@@ -245,10 +249,10 @@ def simulate(m: ModelArch, gpu: GPU, requests: list[SimRequest], engine: EngineC
                 continue
             need = blocks_for(s.context + want) - s.blocks
             while need > free_blocks:
-                victims = [v for v in running if v is not s]
-                if not victims:
+                # preempt the newest running sequence (lowest priority, as in vLLM V1), which can be s itself
+                v = max(running, key=lambda x: x.order)
+                if v is s and len(running) == 1:
                     raise RuntimeError("one sequence does not fit the KV cache")
-                v = max(victims, key=lambda x: x.order)
                 running.remove(v)
                 if v in decode:  # already scheduled this step: give its token back
                     decode.remove(v)
@@ -258,10 +262,15 @@ def simulate(m: ModelArch, gpu: GPU, requests: list[SimRequest], engine: EngineC
                 free_blocks += v.blocks
                 v.blocks, v.prefilled = 0, 0
                 v.target = v.req.prompt_len + v.generated
+                v.gen_in_target = v.generated
                 v.preemptions += 1
                 preemptions += 1
                 preempted_now = True
                 waiting.insert(0, v)
+                if v is s:
+                    break
+            if s not in running:  # s preempted itself: nothing to schedule for it this step
+                continue
             free_blocks -= need
             s.blocks += need
             budget -= want

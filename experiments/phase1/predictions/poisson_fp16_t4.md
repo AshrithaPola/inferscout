@@ -30,9 +30,9 @@ Constants: step overhead 2.25 ms, 0.191 ms per running sequence beyond the first
 ## Claims to check
 
 1. **Chat does not queue, it slows down.** At 14 req/s about 60 requests are in flight, yet none waits for admission: continuous batching takes every request into the running batch at once. The cost appears in ITL instead (6.8 → 15.8 ms p50), because each extra running sequence adds ~0.19 ms to every step. TTFT stays below 70 ms at p95.
-2. **Rag has a knee between 2 and 3 req/s.** One ~1,260-token prefill takes ~170 ms of GPU time here, so 3 req/s keeps the GPU about half busy with prefills alone, and arrivals that land close together wait for each other: TTFT p95 doubles from 379 to 776 ms.
+2. **Rag TTFT rises sharply between 2 and 3 req/s.** One ~1,260-token prefill takes ~170 ms of GPU time here, so 3 req/s keeps the GPU about half busy with prefills alone, and arrivals that land close together wait for each other: TTFT p95 doubles from 379 to 776 ms.
 3. **Rag ITL p95 jumps from ~8 ms to ~170 ms at 3 req/s.** Once prefills often overlap with other requests' decoding, more than 5% of token gaps contain a whole ~170 ms prefill, so p95 lands on those stalls. This is the effect chunked prefill is meant to limit; with a 2048-token budget a 1,260-token prompt fits in one step, so it is not split.
-4. **Throughput tracks the offered load until the knee.** Below saturation, output tokens/s ≈ rate × mean output length (chat ~190 tokens, rag ~48), because every request is served. The predicted rag 4 req/s level reaches only 3.76 req/s served over the run: the queue is still draining when the last request arrives.
+4. **Throughput tracks the offered load until rag saturates.** Below saturation, output tokens/s ≈ rate × mean output length (chat ~190 tokens, rag ~48), because every request is served. The predicted rag 4 req/s level reaches only 3.76 req/s served over the run: the queue is still draining when the last request arrives.
 
 ## How these could be wrong
 
