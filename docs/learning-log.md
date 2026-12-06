@@ -13,11 +13,62 @@ One entry per experiment. Newest at the top.
 - **Why:** The explanation for the result, including where my prediction was wrong.
 - **Interview-ready one-liner:** One sentence I could say in an interview.
 
+## 2026-12-05: Phase 2 quality: fp16 vs AWQ Qwen2.5-0.5B on GSM8K
+
+- **Phase:** 2 (Quality eval)
+- **Experiment:** Colab T4, branch `auto/build-ahead` at 8264d3a, `notebooks/phase2_quality.ipynb`. 200 GSM8K test questions (`data/quality/gsm8k_test_sample200.jsonl`), the same prompt for both models ("solve step by step, end with 'Answer: <number>'"), temperature 0, `max_tokens` 512, vLLM 0.34.0 chat endpoint. fp16 `Qwen/Qwen2.5-0.5B-Instruct` vs `Qwen/Qwen2.5-0.5B-Instruct-AWQ`, then a paired comparison with a 3-point gate. Results: `experiments/phase2/results/`. Each model took about 3 minutes, model load included.
+- **What I predicted:** no accuracy prediction was written down before the run. The only numbers on record were the synthetic placeholder in `data/synthetic/quality_drops_synthetic.json` (AWQ 1.5 points below fp16, made up so the recommender could run) and `docs/phase2-design.md`'s expectation that with 200 questions most verdicts would come out inconclusive.
+- **What happened:**
+
+  | | fp16 | AWQ |
+  |---|---|---|
+  | Correct | 83 / 200 = **41.5%** (95% CI 34.9–48.4) | 61 / 200 = **30.5%** (95% CI 24.5–37.2) |
+  | No answer found / errors | 0 / 0 | 0 / 0 |
+  | Mean output tokens | 300 | 285 |
+  | Hit the 512-token cap | 8 (all wrong) | 6 (all wrong) |
+
+  - Paired: both correct 41, both wrong 97, **only fp16 correct 42, only AWQ correct 20**.
+  - **Drop 11.0 points, 95% CI 3.4–18.6, McNemar p = 0.007. Verdict: fail**, and conclusive: the whole interval is above the 3-point gate.
+  - I re-scored all 400 outputs locally with `inferscout/quality/scoring.py` and recomputed the comparison: identical.
+- **Why:**
+  - **The placeholder was 7× too optimistic.** An 11-point drop is large. A likely reason (not tested here): a 0.5B model has few parameters to spare, so rounding each weight to 4 bits removes a bigger share of what it knows than in a 7B model. And a GSM8K answer is a chain of steps, so a small error early in the chain makes the final number wrong.
+  - **The result is conclusive even though the two accuracy intervals overlap** (34.9–48.4 vs 24.5–37.2). The paired test only uses the 62 questions where the models disagree. 42 of those went to fp16 and 20 to AWQ. If AWQ were as good as fp16, a 42/20 split would happen by chance less than 1% of the time (p = 0.007).
+  - **AWQ does not just lose answers; it changes them.** It got 20 questions right that fp16 got wrong. Quantization moves the model's output on many questions, and the net effect is a loss.
+  - The 512-token cap didn't distort the comparison: 8 vs 6 capped answers, all wrong for both models.
+- **What it changes:** the recommender, given the real comparison, now rejects AWQ ("accuracy drop 11.0 pts > 2 allowed") and picks fp16 at concurrency 16 for chat. With the synthetic placeholder it had picked AWQ (`experiments/phase1/results/recommend_chat_t4.md`). Making that first real run work exposed a bug: the recommender matched the compare file's run labels (`qwen2.5-0.5b_awq_t4`) against model names (`Qwen2.5-0.5B-Instruct-AWQ`), found no verdict for either model, and rejected everything without saying why. Fixed, with tests: labels map to models through each run's `summary.json`, and every quality rejection is now printed.
+- **Interview-ready one-liner:** "On a T4, 4-bit AWQ made Qwen2.5-0.5B decode 1.5× faster and serve ~30% more tokens per second, but it lost 11 points on GSM8K (41.5% → 30.5%, paired 95% CI 3.4–18.6). So my recommender rejects it and serves fp16. That's the point of making the recommender quality-aware: the fastest config was the wrong answer."
+
+## 2026-12-05: Clean Phase 1 rerun: fresh prompts at every level
+
+- **Phase:** 1 (Benchmark harness)
+- **Experiment:** Colab T4, branch `auto/build-ahead` at 8264d3a: the same sweeps as the first run (chat c = 1, 4, 16; rag c = 1, 4; batch c = 32) for fp16 and AWQ Qwen2.5-0.5B-Instruct, now with fresh prompt contents for every level and every warm-up (`prompts_fresh_per_level: true`). The results replace the first run's in `experiments/phase1/results/qwen2.5-0.5b_{fp16,awq}_t4/`.
+- **What I predicted:** (from the first-run entry below) rag c = 4 TTFT had been measured on cached prompts, so with fresh prompts it would rise well above ~45 ms and rag c = 4 throughput would fall. Chat and batch have short prompts, so they would barely move, and ITL p50 would not change.
+- **What happened:**
+
+  | | fp16: first run → clean | AWQ: first run → clean |
+  |---|---|---|
+  | rag c = 4, TTFT p50 | 45 → **232 ms** | 42 → **273 ms** |
+  | rag c = 4, output tokens/s | 432 → **180** | 577 → **193** |
+  | rag c = 4, TPOT mean | 8.0 → 16.4 ms | 5.8 → 13.8 ms |
+  | rag c = 4, ITL p50 | 7.5 → 7.8 ms | 5.3 → 5.6 ms |
+  | chat c = 1, ITL p50 | 5.87 → 6.05 ms | 3.95 → 4.03 ms |
+  | chat c = 16, output tokens/s | 1,533 → 1,501 | 1,807 → 1,945 |
+  | rag c = 1, TTFT p50 | 185 → 186 ms | 189 → 194 ms |
+
+  - Recalibrated per-step overhead (median gap over the c = 1 rows): **fp16 2.25 ms** (chat 1.95, rag 2.54), **AWQ 2.31 ms** (chat 2.12, rag 2.49). The first run gave 2.06 / 2.20 ms. With the new values, predicted ITL at c = 1 and chat c = 4 is within ±5% of measured for both models.
+  - AWQ decode speedup at chat c = 1: 6.05 / 4.03 = **1.50×**. The predictor with both overheads gives (4.10 + 2.25) / (1.91 + 2.31) = 1.50×.
+- **Why:**
+  - **The prediction held.** The prefix cache had made rag c = 4 look ~5× faster to the first token and 2.4–3× higher in throughput than it is. TPOT doubled because other requests' ~1,260-token prefills now really run between a request's decode steps. ITL p50 barely moved, because most gaps between tokens don't have a prefill in them.
+  - **rag TTFT is now higher at c = 4 than at c = 1 (232 vs 186 ms), as it should be.** A new request often arrives while another request's long prefill is running and has to wait for it.
+  - **AWQ prefill is a little slower than fp16:** rag TTFT +4% at c = 1 and +17% at c = 4. Prefill is compute-bound, so 4-bit weights save nothing there, and unpacking them costs extra math. This is the effect `DEQUANT_COMPUTE_OVERHEAD` is meant to capture. I left it at 0: the TTFT model is already 3–4× too optimistic for both models, so fitting a 4–17% term on top of that would be noise.
+  - **The overhead rose ~0.1–0.2 ms between the two runs** although ITL at c = 1 wasn't affected by the cache. Each Colab session gets a different T4 machine (and CPU), and part of this overhead is CPU work per step. Expect ~10% run-to-run variation in it.
+- **Interview-ready one-liner:** "My first benchmark reused the same prompts at every concurrency level, and vLLM's prefix cache made long-prompt TTFT look 5× better under load than it was: 45 ms vs 232 ms. I caught it from a per-request pattern, where exactly the warm-up prompts were fast, fixed the harness to send fresh prompts, and reran. Throughput for that workload dropped from 432 to 180 tokens/s."
+
 ## 2026-12-05: First serving benchmark: Qwen2.5-0.5B fp16 vs AWQ on vLLM
 
 - **Phase:** 1 (Benchmark harness)
-- **Experiment:** Colab T4, branch `auto/build-ahead`, `notebooks/phase1_run.ipynb` (plus the AWQ cell from `docs/gpu-runbook.md`). vLLM serving `Qwen/Qwen2.5-0.5B-Instruct` (fp16) and then `Qwen/Qwen2.5-0.5B-Instruct-AWQ`, `--dtype half --max-model-len 2048 --gpu-memory-utilization 0.85`. Harness workloads, both models: chat (c = 1, 4, 16), rag (c = 1, 4), batch (c = 32). Results: `experiments/phase1/results/qwen2.5-0.5b_{fp16,awq}_t4/` (rerun at commit 1dcc2ee, vLLM 0.34.0, each with its vLLM server log). Every number below is from those files; the AWQ figures from the first run's console (4.1 ms, 1.44×) were replaced by the rerun's.
-- **Caveat: old harness (prefix-cache reuse).** Both runs sent the same prompts at every concurrency level, and vLLM's prefix cache was on (see the first bullet under "What happened"). So **TTFT is reliable only for the first concurrency level of each workload** (chat c = 1, rag c = 1, batch c = 32), and even there its first 4 requests were cached by the warm-up. **ITL and throughput are fine for chat and batch:** prompts are short there (64–512 tokens), so a skipped prefill saves a few ms out of a request's 1–3 s. **For rag at c = 4 they are not:** a 1,000–1,500-token prefill costs ~150 ms, and at c = 4 those prefills share the GPU with the other requests' decode steps, so skipping them makes rag c = 4 throughput, TPOT and ITL p95 look better than they would with new prompts. rag c = 4 ITL p50 is affected least. The harness is fixed (`with_fresh_prompts()`); the next sweep will measure every level with new prompts.
+- **Experiment:** Colab T4, branch `auto/build-ahead`, `notebooks/phase1_run.ipynb` (plus the AWQ cell from `docs/gpu-runbook.md`). vLLM serving `Qwen/Qwen2.5-0.5B-Instruct` (fp16) and then `Qwen/Qwen2.5-0.5B-Instruct-AWQ`, `--dtype half --max-model-len 2048 --gpu-memory-utilization 0.85`. Harness workloads, both models: chat (c = 1, 4, 16), rag (c = 1, 4), batch (c = 32). Run at commit 1dcc2ee, vLLM 0.34.0. Every number below is from that run's files, which were committed until the clean rerun (entry above) replaced them; the AWQ figures from an even earlier console run (4.1 ms, 1.44×) had already been replaced.
+- **Superseded:** this run sent the same prompts at every concurrency level, so its TTFT after each workload's first level, and its rag c = 4 throughput, were inflated by vLLM's prefix cache. The clean rerun (entry above) measures by how much and replaces these files. The ITL, weights and KV-cache findings below still hold.
 - **What I predicted:** the roofline floors in the "Predictions" section of `docs/phase1-design.md`, made before the run: ITL floor 4.08 ms (fp16) and ~1.9 ms (AWQ); AWQ decode ~2.1× faster, not 4×, because the fp16 embedding matrix is 59% of AWQ's bytes per step; weights 0.92 / 0.43 GiB; KV cache ≤ 988k tokens (fp16) and ≤ ~1.04M (AWQ), as upper bounds because activation memory isn't subtracted.
 - **What happened:**
 
