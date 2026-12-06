@@ -57,3 +57,12 @@ def test_markdown_on_committed_fingerprint():
     md = predictions_markdown(QWEN2_5_0_5B, fp)
     assert "12,288 B" in md and "| 1,536 |" in md
     assert itl_floor_s(QWEN2_5_0_5B, fp) == pytest.approx(988_065_536 / 241.9e9)
+
+
+def test_ttft_floor_excludes_embedding_per_token():
+    fp = json.loads(DEFAULT_FINGERPRINT.read_text())
+    m = QWEN2_5_0_5B
+    layer = m.params - m.embedding_params  # 357,898,112
+    expected = (2 * layer * 1536 + 2 * m.embedding_params) / (fp["sustained_fp16_tflops"] * 1e12)
+    assert ttft_floor_s(m, fp, 1536) == pytest.approx(expected)
+    assert expected * 1e3 == pytest.approx(53.6, abs=0.1)  # was 74.0 ms when the embedding was counted per token

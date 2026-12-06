@@ -19,7 +19,7 @@ from pathlib import Path
 
 from inferscout.harness.client import run_load
 from inferscout.harness.metrics import summarize
-from inferscout.harness.workloads import DEFAULT_SEED, PROFILES, generate_requests
+from inferscout.harness.workloads import DEFAULT_SEED, PROFILES, generate_requests, with_fresh_prompts
 
 MIB = 2**20
 
@@ -62,17 +62,26 @@ class GpuMemorySampler:
 
 
 async def sweep(base_url, model, workload, concurrency_levels, num_requests=None, seed=DEFAULT_SEED,
-                timeout_s=600.0, warmup=2, out_dir: Path | None = None, label: str = "") -> list[dict]:
+                timeout_s=600.0, warmup=4, out_dir: Path | None = None, label: str = "") -> list[dict]:
     profile = PROFILES[workload]
     requests = generate_requests(profile, num_requests, seed)
-    if warmup:  # first requests pay one-time costs (CUDA graphs capture, allocator growth): not measured
-        await run_load(base_url, model, requests[:warmup], concurrency=1, timeout_s=timeout_s)
     summaries, all_failures = [], []
-    for c in concurrency_levels:
+    for level, c in enumerate(concurrency_levels):
+        # Every level and every warm-up gets its own prompt contents (same lengths): with repeated
+        # prompts vLLM's prefix cache skips the prefill. The 2026-12-05 T4 run reused the prompts, so
+        # rag c=4 TTFT (~45 ms) measured cached prompts while c=1 (~185 ms) measured new ones.
+        salt = f"{workload}:{seed}:level{level}:c{c}"
+        measured = with_fresh_prompts(requests, salt)
+        # Warm-up, not measured: the first requests at a new batch size pay one-time costs (kernel
+        # selection, allocator growth), so warm up before every level at that level's concurrency.
+        if warmup:
+            await run_load(base_url, model, with_fresh_prompts(requests[:warmup], salt + ":warmup"),
+                           concurrency=min(c, warmup), timeout_s=timeout_s)
         with GpuMemorySampler() as mem:
-            run = await run_load(base_url, model, requests, c, timeout_s=timeout_s)
+            run = await run_load(base_url, model, measured, c, timeout_s=timeout_s)
         s = summarize(run, mem.peak)
-        s.update(workload=workload, model=model, label=label, seed=seed,
+        s.update(workload=workload, model=model, label=label, seed=seed, warmup_requests=warmup,
+                 prompts_fresh_per_level=True,
                  measured_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
         summaries.append(s)
         failed = f"  FAILED {s['num_errors']}" if s["num_errors"] else ""
@@ -114,7 +123,7 @@ def main(argv=None):
     p.add_argument("--num-requests", type=int, help="default: the profile's num_requests")
     p.add_argument("--seed", type=int, default=DEFAULT_SEED)
     p.add_argument("--timeout", type=float, default=600.0, help="per request, seconds")
-    p.add_argument("--warmup", type=int, default=2)
+    p.add_argument("--warmup", type=int, default=4, help="unmeasured requests before each concurrency level")
     p.add_argument("--label", default="", help="free text stored with results, e.g. 'fp16' or 'awq'")
     p.add_argument("--out", type=Path, help="results directory (appends)")
     a = p.parse_args(argv)

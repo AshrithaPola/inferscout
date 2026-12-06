@@ -5,7 +5,8 @@ import pytest
 
 from inferscout.harness.client import RequestRecord, RunResult, run_load, send_request
 from inferscout.harness.metrics import percentile, request_metrics, summarize
-from inferscout.harness.workloads import PROFILES, Request, generate_requests, max_model_len_needed
+from inferscout.harness.workloads import (PROFILES, Request, generate_requests, max_model_len_needed,
+                                          with_fresh_prompts)
 from tests.fake_openai_server import FakeServer
 
 
@@ -189,3 +190,73 @@ def test_sweep_writes_summary_and_requests(tmp_path):
         assert lines[0]["peak_gpu_memory_bytes"] is None
     reqs = [json.loads(l) for l in (tmp_path / "requests.jsonl").read_text().splitlines()]
     assert len(reqs) == 6 and all(r["chunk_times"][0] >= r["start"] >= 0 for r in reqs)
+
+
+def test_text_prompt_uses_chat_endpoint_and_captures_text():
+    async def go():
+        async with FakeServer(ttft_s=0.005, itl_s=0.001, responder=lambda b: "The answer is 42.") as srv:
+            rec = await send_request(srv.base_url, "fake", Request(0, [], 64, prompt_text="6 times 7?"))
+            return rec, srv.bodies[0], srv.paths[0]
+    rec, body, path = asyncio.run(go())
+    assert rec.ok, rec.error
+    assert path == "/v1/chat/completions"
+    assert body["messages"] == [{"role": "user", "content": "6 times 7?"}]
+    assert "ignore_eos" not in body and "prompt" not in body
+    assert rec.text == "The answer is 42."
+    assert len(rec.chunk_times) == 4
+
+
+def test_token_prompt_still_uses_completions_and_captures_text():
+    async def go():
+        async with FakeServer(ttft_s=0.005, itl_s=0.001) as srv:
+            rec = await send_request(srv.base_url, "fake", Request(0, [1, 2], 3))
+            return rec, srv.paths[0]
+    rec, path = asyncio.run(go())
+    assert path == "/v1/completions" and rec.text == " tok tok tok"
+
+
+def test_warmup_runs_before_every_level_and_is_not_measured(tmp_path):
+    import json
+
+    from inferscout.harness.run import sweep
+
+    async def go():
+        async with FakeServer(ttft_s=0.002, itl_s=0.0005) as srv:
+            s = await sweep(srv.base_url, "fake", "rag", [1, 3], num_requests=5, warmup=2, out_dir=tmp_path)
+            return s, srv.bodies, srv.peak_in_flight
+    summaries, bodies, peak = asyncio.run(go())
+    assert len(bodies) == 2 * (2 + 5)  # per level: 2 warm-up + 5 measured
+    assert [s["num_requests"] for s in summaries] == [5, 5]  # warm-up not in the measured numbers
+    assert all(s["warmup_requests"] == 2 for s in summaries)
+    reqs = (tmp_path / "requests.jsonl").read_text().splitlines()
+    assert len(reqs) == 10 and all(json.loads(r)["concurrency"] in (1, 3) for r in reqs)
+
+
+def test_fresh_prompts_keep_lengths_and_are_deterministic():
+    base = generate_requests(PROFILES["rag"], 6)
+    a, b = with_fresh_prompts(base, "x"), with_fresh_prompts(base, "x")
+    other = with_fresh_prompts(base, "y")
+    assert a == b  # same salt, same prompts
+    assert [(r.index, r.prompt_len, r.max_tokens) for r in a] == [(r.index, r.prompt_len, r.max_tokens) for r in base]
+    # every prompt differs from its counterparts already in the first token block, so no prefix-cache hit
+    for r0, r1, r2 in zip(base, a, other):
+        assert len({tuple(r.prompt_token_ids[:16]) for r in (r0, r1, r2)}) == 3
+    text = Request(0, [], 8, prompt_text="hi")
+    assert with_fresh_prompts([text], "x") == [text]
+
+
+def test_sweep_never_repeats_a_prompt(tmp_path):
+    # vLLM's prefix cache made repeated prompts look ~6x faster to prefill in the first T4 run.
+    from inferscout.harness.run import sweep
+
+    async def go():
+        async with FakeServer(ttft_s=0.001, itl_s=0.0005) as srv:
+            s = await sweep(srv.base_url, "fake", "rag", [1, 2, 4], num_requests=4, warmup=2)
+            return s, srv.bodies
+    summaries, bodies = asyncio.run(go())
+    prompts = [tuple(b["prompt"]) for b in bodies]
+    assert len(prompts) == 3 * (2 + 4) and len(set(prompts)) == len(prompts)
+    assert all(s["prompts_fresh_per_level"] for s in summaries)
+    # lengths are the same at every level, so levels stay comparable
+    lens = [len(p) for p in prompts]
+    assert lens[2:6] == lens[8:12] == lens[14:18]

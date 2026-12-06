@@ -1,0 +1,18 @@
+{
+  "model": "Qwen/Qwen2.5-0.5B-Instruct-AWQ",
+  "label": "awq",
+  "data": "/content/inferscout/data/quality/gsm8k_test_sample200.jsonl",
+  "prompt_template": "Solve the following math problem step by step. End your response with a final line of the form 'Answer: <number>'.\n\nProblem: {question}",
+  "max_tokens": 512,
+  "measured_at": "2026-12-06T04:20:44+00:00",
+  "num_items": 200,
+  "num_answered": 200,
+  "num_errors": 0,
+  "num_correct": 61,
+  "num_no_answer_found": 0,
+  "accuracy": 0.305,
+  "accuracy_ci95": [
+    0.24536314352669053,
+    0.3719867987814547
+  ]
+}
