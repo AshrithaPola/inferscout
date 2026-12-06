@@ -48,13 +48,21 @@ Phase statuses are kept in the README roadmap table. Update them as phases progr
 - **Before each experiment, predict** what will happen and why. **After it**, help me read the numbers.
 - Always connect back to **"why did I do this?"** for interview prep.
 - **Go sequentially. Stop after each step and wait for me to say "next".**
-- **Don't build ahead of the current phase.**
+- **Don't build ahead of the current phase.** (Exception approved by the owner on 2026-12-05, see "Build-ahead decision" below.)
 - After each experiment, help me add an entry to `docs/learning-log.md`.
+
+## Build-ahead decision (2026-12-05)
+
+For the autonomous session on branch `auto/build-ahead`, the owner explicitly approved building Phases 2–5 ahead of the current phase, limited to code that can be built and tested **without** a GPU, a paid service, an account or an API key.
+- Anything that needs real GPU numbers runs on sample data now and accepts real results later through the same file formats.
+- Sample/test data is labeled synthetic in its file name and in the data itself (`"source": "synthetic"`). Spec-sheet values are labeled `"spec, not measured"`. No measurement is ever invented.
+- Every module has unit tests; CI stays green.
+- Teaching still goes step by step: built-ahead code is reviewed with the owner phase by phase before its experiments are run.
 
 ## Repo layout
 
 ```
-inferscout/{fingerprint,harness,predictor,recommender}/   package, one subpackage per phase area
+inferscout/{fingerprint,harness,quality,predictor,recommender,report}/   package, one subpackage per phase area
 experiments/phase0/results/                              experiment outputs (keep large dumps out of git)
 tests/
 docs/                                                    project-plan.md, learning-log.md

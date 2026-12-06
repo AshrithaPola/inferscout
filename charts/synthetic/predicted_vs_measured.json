@@ -1,0 +1,116 @@
+{
+  "source": "synthetic",
+  "points": {
+    "fp16 T4": [
+      {
+        "concurrency": 1,
+        "predicted_ms": 4.097658338156263,
+        "measured_ms": 10.016405581872984
+      },
+      {
+        "concurrency": 2,
+        "predicted_ms": 4.1107133856965685,
+        "measured_ms": 9.692874727028864
+      },
+      {
+        "concurrency": 4,
+        "predicted_ms": 4.13682348077718,
+        "measured_ms": 8.358747960172106
+      },
+      {
+        "concurrency": 8,
+        "predicted_ms": 4.189043670938404,
+        "measured_ms": 7.787083447616125
+      },
+      {
+        "concurrency": 16,
+        "predicted_ms": 4.293484051260852,
+        "measured_ms": 9.06472434402632
+      },
+      {
+        "concurrency": 32,
+        "predicted_ms": 4.502364811905746,
+        "measured_ms": 9.026944910645344
+      },
+      {
+        "concurrency": 64,
+        "predicted_ms": 4.920126333195536,
+        "measured_ms": 11.728590210944347
+      }
+    ],
+    "AWQ T4": [
+      {
+        "concurrency": 1,
+        "predicted_ms": 1.907699512195122,
+        "measured_ms": 3.6309487590955376
+      },
+      {
+        "concurrency": 2,
+        "predicted_ms": 1.9207545597354279,
+        "measured_ms": 3.9886330684208384
+      },
+      {
+        "concurrency": 4,
+        "predicted_ms": 1.9468646548160398,
+        "measured_ms": 4.25074932057516
+      },
+      {
+        "concurrency": 8,
+        "predicted_ms": 1.9990848449772634,
+        "measured_ms": 5.013930458286194
+      },
+      {
+        "concurrency": 16,
+        "predicted_ms": 2.1035252252997103,
+        "measured_ms": 4.427261892568615
+      },
+      {
+        "concurrency": 32,
+        "predicted_ms": 2.312405985944605,
+        "measured_ms": 4.351573095966968
+      },
+      {
+        "concurrency": 64,
+        "predicted_ms": 3.1499182159844055,
+        "measured_ms": 7.420590575967485
+      }
+    ],
+    "fp16 L4 (spec)": [
+      {
+        "concurrency": 1,
+        "predicted_ms": 3.304078506666667,
+        "measured_ms": 7.329665321770661
+      },
+      {
+        "concurrency": 2,
+        "predicted_ms": 3.3146052266666666,
+        "measured_ms": 6.133697991059757
+      },
+      {
+        "concurrency": 4,
+        "predicted_ms": 3.3356586666666668,
+        "measured_ms": 8.371656849854679
+      },
+      {
+        "concurrency": 8,
+        "predicted_ms": 3.3777655466666667,
+        "measured_ms": 8.72404379539105
+      },
+      {
+        "concurrency": 16,
+        "predicted_ms": 3.4619793066666666,
+        "measured_ms": 8.344122195591524
+      },
+      {
+        "concurrency": 32,
+        "predicted_ms": 3.6304068266666665,
+        "measured_ms": 9.08388034792875
+      },
+      {
+        "concurrency": 64,
+        "predicted_ms": 3.967261866666667,
+        "measured_ms": 7.578055611466613
+      }
+    ]
+  }
+}

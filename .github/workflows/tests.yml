@@ -1,0 +1,57 @@
+# CPU-only checks. Free for public repositories.
+# torch is not installed: no test needs it (tests/test_memory.py stubs it), and skipping it saves
+# a ~200 MB+ download per run. The package is installed editable with its dev extras
+# (pytest, ruff, mypy, matplotlib for scripts/make_charts.py), which also checks pyproject.toml.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -e ".[dev]"
+      - run: inferscout --version
+      - run: python -m pytest -q
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install ruff mypy pyyaml
+      - name: ruff (settings in pyproject.toml)
+        run: ruff check .
+      - name: mypy (settings in pyproject.toml)
+        run: mypy
+
+  # Regression checks (CPU only): the calibrated predictor and simulator must stay within the
+  # error limits in ci/predictor_accuracy.json on the committed real T4 runs, and every rerun
+  # listed in ci/benchmark_baselines.json must stay within tolerance of its original. Reports
+  # appear on the Actions run page (GITHUB_STEP_SUMMARY).
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -e .
+      - name: Predictor accuracy on committed runs
+        run: inferscout regression accuracy
+      - name: Benchmark reruns vs baselines
+        run: inferscout regression baselines

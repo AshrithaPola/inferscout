@@ -1,0 +1,39 @@
+{
+  "source": "measured",
+  "points": {
+    "fp16 T4": [
+      {
+        "concurrency": 1,
+        "predicted_ms": 4.097937726333195,
+        "measured_ms": 6.050627000036002
+      },
+      {
+        "concurrency": 4,
+        "predicted_ms": 4.137941033484911,
+        "measured_ms": 6.374320000077205
+      },
+      {
+        "concurrency": 16,
+        "predicted_ms": 4.297954262091773,
+        "measured_ms": 8.71879400006037
+      }
+    ],
+    "AWQ T4": [
+      {
+        "concurrency": 1,
+        "predicted_ms": 1.9079789003720546,
+        "measured_ms": 4.026845999987927
+      },
+      {
+        "concurrency": 4,
+        "predicted_ms": 1.94798220752377,
+        "measured_ms": 4.236420999973234
+      },
+      {
+        "concurrency": 16,
+        "predicted_ms": 2.107995436130633,
+        "measured_ms": 6.200198999977147
+      }
+    ]
+  }
+}

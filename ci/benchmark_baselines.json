@@ -1,0 +1,4 @@
+{
+ "about": "Pairs checked by `python -m inferscout.report.regression baselines` in CI. Each pair compares a rerun of a configuration (current) with its committed original (baseline), with the default tolerances in inferscout/report/regression.py unless `tolerances` overrides them. Empty until a configuration is rerun. Example entry: {\"name\": \"fp16 T4 rerun\", \"baseline\": \"experiments/phase1/results/qwen2.5-0.5b_fp16_t4/summary.jsonl\", \"current\": \"experiments/phase1/results/qwen2.5-0.5b_fp16_t4_rerun/summary.jsonl\", \"tolerances\": {\"ttft_p95\": 0.4}}",
+ "pairs": []
+}
