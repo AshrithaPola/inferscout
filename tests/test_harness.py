@@ -212,3 +212,20 @@ def test_token_prompt_still_uses_completions_and_captures_text():
             return rec, srv.paths[0]
     rec, path = asyncio.run(go())
     assert path == "/v1/completions" and rec.text == " tok tok tok"
+
+
+def test_warmup_runs_before_every_level_and_is_not_measured(tmp_path):
+    import json
+
+    from inferscout.harness.run import sweep
+
+    async def go():
+        async with FakeServer(ttft_s=0.002, itl_s=0.0005) as srv:
+            s = await sweep(srv.base_url, "fake", "rag", [1, 3], num_requests=5, warmup=2, out_dir=tmp_path)
+            return s, srv.bodies, srv.peak_in_flight
+    summaries, bodies, peak = asyncio.run(go())
+    assert len(bodies) == 2 * (2 + 5)  # per level: 2 warm-up + 5 measured
+    assert [s["num_requests"] for s in summaries] == [5, 5]  # warm-up not in the measured numbers
+    assert all(s["warmup_requests"] == 2 for s in summaries)
+    reqs = (tmp_path / "requests.jsonl").read_text().splitlines()
+    assert len(reqs) == 10 and all(json.loads(r)["concurrency"] in (1, 3) for r in reqs)
