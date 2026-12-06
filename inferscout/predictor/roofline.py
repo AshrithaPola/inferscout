@@ -23,7 +23,7 @@ from dataclasses import asdict, dataclass, field
 
 from inferscout.predictor.gpu import GPU
 from inferscout.predictor.model import ModelArch
-from inferscout.predictor.ttft import PrefillCalibration, queued_ttft_s
+from inferscout.predictor.ttft import PrefillCalibration, calibrated_compute_memory_s, queued_ttft_s
 
 MB = 1e6
 
@@ -151,8 +151,8 @@ def predict(m: ModelArch, gpu: GPU, prompt_len: int, output_len: int, concurrenc
 
     pf = prefill(m, gpu, prompt_len, step_overhead_s, dequant_overhead)
     if prefill_calibration is not None:
-        e, pf = prefill_calibration.efficiency, prefill(m, gpu, prompt_len, 0.0, dequant_overhead)
-        pf = Step(pf.flops, pf.bytes, pf.compute_s / e, pf.memory_s / e, prefill_calibration.fixed_s)
+        comp, mem = calibrated_compute_memory_s(m, gpu, prompt_len, prefill_calibration, dequant_overhead)
+        pf = Step(pf.flops, pf.bytes, comp, mem, prefill_calibration.fixed_s)
     avg_ctx = prompt_len + output_len / 2
     ds = decode_step(m, gpu, c_eff, avg_ctx, step_overhead_s, dequant_overhead)
     n1 = output_len - 1

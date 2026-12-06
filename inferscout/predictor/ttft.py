@@ -48,6 +48,9 @@ from inferscout.predictor.model import ModelArch
 class PrefillCalibration:
     fixed_s: float
     efficiency: float  # fraction of the roofline prefill rate reached (1.0 = roofline)
+    # None: one efficiency for the whole prefill. Set: `efficiency` applies to the linear layers
+    # (matmuls) and this to causal attention, which grows with the square of the prompt length.
+    attention_efficiency: float | None = None
     n_samples: int = 0
     residual_sd_s: float = 0.0  # spread of the fit's residuals, for judging what an error means
     source: str = ""  # where the samples came from
@@ -61,9 +64,31 @@ def roofline_prefill_s(m: ModelArch, gpu: GPU, prompt_len: int, dequant_overhead
     return prefill(m, gpu, prompt_len, 0.0, dequant_overhead).time_s
 
 
+def prefill_parts_s(m: ModelArch, gpu: GPU, prompt_len: int, dequant_overhead: float | None = None
+                    ) -> tuple[float, float, float]:
+    """Roofline (linear-layer compute, attention compute, memory) time of a p-token prefill."""
+    from inferscout.predictor.roofline import DEQUANT_COMPUTE_OVERHEAD
+    d = DEQUANT_COMPUTE_OVERHEAD if dequant_overhead is None else dequant_overhead
+    factor = 1 + d if m.weight_bits < 16 else 1.0
+    rate = gpu.fp16_tflops * 1e12
+    lin = factor * m.matmul_flops(prompt_len, 1) / rate
+    att = factor * m.attention_flops(prompt_len, prompt_len * (prompt_len + 1) // 2) / rate
+    mem = (m.bytes_read_per_decode_step + prompt_len * m.kv_bytes_per_token) / (gpu.bandwidth_gbps * 1e9)
+    return lin, att, mem
+
+
+def calibrated_compute_memory_s(m: ModelArch, gpu: GPU, prompt_len: int, cal: PrefillCalibration,
+                                dequant_overhead: float | None = None) -> tuple[float, float]:
+    """(compute, memory) time of a prefill under the calibration, without the fixed part."""
+    lin, att, mem = prefill_parts_s(m, gpu, prompt_len, dequant_overhead)
+    if cal.attention_efficiency is None:
+        return (lin + att) / cal.efficiency, mem / cal.efficiency
+    return lin / cal.efficiency + att / cal.attention_efficiency, mem
+
+
 def prefill_s(m: ModelArch, gpu: GPU, prompt_len: int, cal: PrefillCalibration,
               dequant_overhead: float | None = None) -> float:
-    return cal.fixed_s + roofline_prefill_s(m, gpu, prompt_len, dequant_overhead) / cal.efficiency
+    return cal.fixed_s + max(calibrated_compute_memory_s(m, gpu, prompt_len, cal, dequant_overhead))
 
 
 def residual_s(concurrency: int, prefill_time_s: float, decode_step_s: float, output_len: int) -> float:
@@ -101,15 +126,27 @@ def ttft_samples(requests: list[dict] | Path | str, concurrency: int = 1, worklo
 
 
 def fit_prefill(m: ModelArch, gpu: GPU, samples: list[tuple[int, float]], source: str = "",
-                dequant_overhead: float | None = None) -> PrefillCalibration:
+                dequant_overhead: float | None = None, split_attention: bool = False) -> PrefillCalibration:
     """Least-squares fit of ttft = fixed + slope x roofline_prefill; efficiency = 1 / slope.
+
+    split_attention=True fits ttft - linear_compute = fixed + slope x attention_compute instead:
+    the linear layers are pinned at the fingerprint's sustained FLOP rate (efficiency 1.0) and
+    attention gets its own efficiency, 1 / slope. Pinning is needed because prompts in two length
+    groups cannot separate the linear rate from the fixed part; on the T4 runs a free three-term fit
+    put the linear layers at 1.09x (fp16) and 1.22x (AWQ) the sustained rate, below the 1.56x burst
+    rate, with the same residual spread.
 
     fixed is floored at 0 (refit through the origin if the free fit goes negative). Raises if the
     samples do not span at least two prompt lengths."""
     if len({p for p, _ in samples}) < 2:
         raise ValueError("need samples with at least two different prompt lengths")
-    xs = [roofline_prefill_s(m, gpu, p, dequant_overhead) for p, _ in samples]
-    ys = [t for _, t in samples]
+    if split_attention:
+        parts = [prefill_parts_s(m, gpu, p, dequant_overhead) for p, _ in samples]
+        xs = [att for _, att, _ in parts]
+        ys = [t - lin for (lin, _, _), (_, t) in zip(parts, samples)]
+    else:
+        xs = [roofline_prefill_s(m, gpu, p, dequant_overhead) for p, _ in samples]
+        ys = [t for _, t in samples]
     n = len(xs)
     mx, my = sum(xs) / n, sum(ys) / n
     sxx = sum((x - mx) ** 2 for x in xs)
@@ -122,6 +159,9 @@ def fit_prefill(m: ModelArch, gpu: GPU, samples: list[tuple[int, float]], source
         raise ValueError("TTFT does not grow with prompt length in these samples; cannot fit")
     res = [y - (fixed + slope * x) for x, y in zip(xs, ys)]
     sd = (sum(r * r for r in res) / n) ** 0.5
+    if split_attention:
+        return PrefillCalibration(fixed_s=fixed, efficiency=1.0, attention_efficiency=1 / slope, n_samples=n,
+                                  residual_sd_s=sd, source=source)
     return PrefillCalibration(fixed_s=fixed, efficiency=1 / slope, n_samples=n, residual_sd_s=sd, source=source)
 
 
@@ -137,4 +177,19 @@ CALIBRATED_PREFILL = {
                                        source="qwen2.5-0.5b_fp16_t4/requests.jsonl, c=1"),
     ("t4", "awq"): PrefillCalibration(fixed_s=0.00432, efficiency=0.250, n_samples=96, residual_sd_s=0.0098,
                                       source="qwen2.5-0.5b_awq_t4/requests.jsonl, c=1"),
+}
+
+# Same samples, fitted with split_attention=True: linear layers pinned at the sustained rate,
+# attention at ~2.7% of it, and a ~20 ms fixed part per request. Residual SD 5.3-5.4 ms instead of
+# 8.9-9.8 ms. The analytic TTFT model in this module is slightly better with the single-efficiency
+# fit (mean absolute TTFT error 12% vs 15% on fp16), so CALIBRATED_PREFILL stays its default; the
+# simulator uses this one, because a batch of short prompts then costs mostly linear-layer time
+# instead of 4x the roofline (see experiments/phase1/results/simulator_validation.md).
+# Why attention could be this slow on the T4 is a hypothesis, not measured: vLLM uses the Triton
+# attention backend there (no FlashAttention 2 on Turing).
+CALIBRATED_PREFILL_SPLIT = {
+    ("t4", "fp16"): PrefillCalibration(fixed_s=0.01968, efficiency=1.0, attention_efficiency=0.0275, n_samples=96,
+                                       residual_sd_s=0.0053, source="qwen2.5-0.5b_fp16_t4/requests.jsonl, c=1"),
+    ("t4", "awq"): PrefillCalibration(fixed_s=0.02028, efficiency=1.0, attention_efficiency=0.0264, n_samples=96,
+                                      residual_sd_s=0.0054, source="qwen2.5-0.5b_awq_t4/requests.jsonl, c=1"),
 }
