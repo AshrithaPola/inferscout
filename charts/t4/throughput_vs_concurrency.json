@@ -29,6 +29,35 @@
         "prompt_len": 166.046875,
         "output_len": 190.671875
       }
+    ],
+    "AWQ T4": [
+      {
+        "concurrency": 1,
+        "ttft_p95_ms": 39.64012589999015,
+        "itl_p95_ms": 6.026504399949317,
+        "itl_p50_ms": 3.949200500017014,
+        "output_tokens_per_s": 239.4369021691962,
+        "prompt_len": 166.046875,
+        "output_len": 190.671875
+      },
+      {
+        "concurrency": 4,
+        "ttft_p95_ms": 59.77851104997853,
+        "itl_p95_ms": 7.968586399942978,
+        "itl_p50_ms": 4.0930389999402905,
+        "output_tokens_per_s": 807.7186766987519,
+        "prompt_len": 166.046875,
+        "output_len": 190.671875
+      },
+      {
+        "concurrency": 16,
+        "ttft_p95_ms": 103.12033685005417,
+        "itl_p95_ms": 19.250794499953372,
+        "itl_p50_ms": 6.31420300010177,
+        "output_tokens_per_s": 1806.8286116169595,
+        "prompt_len": 166.046875,
+        "output_len": 190.671875
+      }
     ]
   }
 }

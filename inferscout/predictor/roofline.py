@@ -38,9 +38,13 @@ DEQUANT_COMPUTE_OVERHEAD = 0.0
 # - ("t4", "fp16"): Qwen2.5-0.5B-Instruct, vLLM 0.34.0, Colab T4, 2026-12-06 run
 #   (experiments/phase1/results/qwen2.5-0.5b_fp16_t4/summary.jsonl), c=1 rows: chat gap 1.77 ms,
 #   rag gap 2.35 ms -> median 2.06 ms.
-# - ("t4", "awq"): not calibrated yet (AWQ results not committed).
+# - ("t4", "awq"): Qwen2.5-0.5B-Instruct-AWQ, same run and server flags
+#   (experiments/phase1/results/qwen2.5-0.5b_awq_t4/summary.jsonl), c=1 rows: chat gap 2.04 ms,
+#   rag gap 2.36 ms -> median 2.20 ms. Only ~0.14 ms above fp16 (chat +0.27, rag +0.01 ms), so the
+#   AWQ kernels add little fixed cost per step on the T4.
 CALIBRATED_STEP_OVERHEAD_S = {
     ("t4", "fp16"): 0.00206,
+    ("t4", "awq"): 0.00220,
 }
 
 

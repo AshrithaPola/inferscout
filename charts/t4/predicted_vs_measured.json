@@ -17,6 +17,23 @@
         "predicted_ms": 4.297954262091773,
         "measured_ms": 8.398774999932357
       }
+    ],
+    "AWQ T4": [
+      {
+        "concurrency": 1,
+        "predicted_ms": 1.9079789003720546,
+        "measured_ms": 3.949200500017014
+      },
+      {
+        "concurrency": 4,
+        "predicted_ms": 1.94798220752377,
+        "measured_ms": 4.0930389999402905
+      },
+      {
+        "concurrency": 16,
+        "predicted_ms": 2.107995436130633,
+        "measured_ms": 6.31420300010177
+      }
     ]
   }
 }
