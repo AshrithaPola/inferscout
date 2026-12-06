@@ -87,6 +87,41 @@ def test_kv_pressure_preempts_and_still_finishes():
     assert r.summary()["max_kv_used_fraction"] <= 1.0
 
 
+def test_preemption_hits_the_newest_sequence():
+    # synthetic: room for ~1.5 requests; the older request must never be preempted, the newer one is
+    eng = EngineConfig(kv_capacity_tokens=480)  # 30 blocks; each request needs up to 19
+    r = simulate(M, T4, reqs(2, p=100, o=200), eng, FLAT, concurrency=2)
+    assert r.preemptions > 0
+    first, second = r.records
+    assert first.end < second.end  # the older request runs straight through
+    gaps = [b - a for a, b in zip(first.chunk_times, first.chunk_times[1:])]
+    assert max(gaps) < 3 * min(gaps)  # no recompute stall for the older one
+
+
+def test_resumed_sequence_does_not_double_count_generated_tokens():
+    # synthetic. Regression: after a recompute preemption, `context` counted the generated tokens
+    # twice (once in the new prefill target, once as generated), so a 300-token request claimed
+    # 20 blocks and the run crashed with "one sequence does not fit" on a 20-block cache.
+    r = simulate(M, T4, reqs(2, p=100, o=200), EngineConfig(kv_capacity_tokens=320), FLAT, concurrency=2)
+    assert r.preemptions > 0 and all(x.output_tokens == 200 for x in r.records)
+
+
+def test_random_small_caches_always_finish_within_capacity():
+    import random
+    rng = random.Random(7)  # synthetic configurations
+    for _ in range(60):
+        n, c = rng.randint(1, 6), rng.randint(1, 6)
+        rs = [SimRequest(i, rng.randint(1, 150), rng.randint(1, 120)) for i in range(n)]
+        longest = max(x.prompt_len + x.output_len for x in rs)
+        cap = 16 * (-(-longest // 16) + rng.randint(0, 12))
+        eng = EngineConfig(kv_capacity_tokens=cap, max_num_batched_tokens=rng.choice([32, 128, 2048]),
+                           max_num_seqs=rng.randint(1, 8))
+        res = simulate(M, T4, rs, eng, FLAT, concurrency=c)
+        assert [x.output_tokens for x in res.records] == [x.output_len for x in rs]
+        assert max(s.kv_used_blocks for s in res.steps) <= eng.num_blocks
+        assert all(len(x.chunk_times) == x.output_tokens for x in res.records)
+
+
 def test_request_too_large_for_kv():
     with pytest.raises(ValueError, match="does not fit"):
         simulate(M, T4, reqs(1, p=1000, o=100), EngineConfig(kv_capacity_tokens=512), FLAT, concurrency=1)

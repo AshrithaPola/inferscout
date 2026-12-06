@@ -106,7 +106,7 @@ The search itself (successive halving) measured 240 requests over 3 rounds for 1
 ## What has not been measured yet
 
 - **Open-loop traffic.** The harness can send Poisson arrivals at a fixed average rate (independent users) instead of closed-loop clients. The simulator's predictions for chat at 2, 8 and 14 requests/s and rag at 1–4 requests/s are committed in [`experiments/phase1/predictions/poisson_fp16_t4.md`](../experiments/phase1/predictions/poisson_fp16_t4.md), before the run. Main claims: chat does not queue up to 14 requests/s but its ITL rises from 6.8 to 15.8 ms; rag TTFT p95 doubles between 2 and 3 requests/s.
-- **The L4 (Phase 5).** A paid run on a rented L4 (estimated $1.32–$3.45 on RunPod, not yet approved) will repeat the fingerprint and the sweeps. The predictor's L4 numbers will be committed before that run, so the T4-to-L4 transfer error is a real out-of-sample test.
+- **The L4 (Phase 5).** A paid run on a rented L4 (estimated $1.32–$3.45 on RunPod, not yet approved) will repeat the fingerprint and the sweeps with one script (`scripts/runpod_l4.sh`). The predictor's L4 numbers are already committed ([`experiments/phase5/predictions/`](../experiments/phase5/predictions/README.md)), so the T4-to-L4 transfer error will be a real out-of-sample test. Main claims: chat barely speeds up (1.05–1.15×, because host-side overhead dominates a 0.5B model's decode step) and rag speeds up most (2.45× at c = 4 for fp16), if attention runs at the same fraction of peak as on the T4.
 - **Larger models.** Only the 0.5B model was measured. Configurations for 1.5B and 3B (fp16 and AWQ) exist and are predicted, not measured.
 
 ## Limitations
@@ -122,7 +122,7 @@ The search itself (successive halving) measured 240 requests over 3 rounds for 1
 ```bash
 git clone https://github.com/AshrithaPola/inferscout.git && cd inferscout
 pip install -e ".[dev]"
-python -m pytest -q                          # 227 CPU-only tests
+python -m pytest -q                          # CPU-only tests (239 on 2026-12-06)
 inferscout regression accuracy               # predictor and simulator error on the committed runs
 inferscout simulate --validate experiments/phase1/results/qwen2.5-0.5b_awq_t4/requests.jsonl \
     --model Qwen2.5-0.5B-Instruct-AWQ --label fp16 --kv-capacity 954368

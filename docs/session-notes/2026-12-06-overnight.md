@@ -11,7 +11,17 @@ Branch `auto/overnight` (already existed, at the same commit as `auto/build-ahea
 | # | Task | Commit | Status |
 |---|---|---|---|
 | 1 | TTFT model | `0ef992a` | done |
-| 2 | Continuous-batching simulator | (see below) | done |
+| 2 | Continuous-batching simulator | `e5cefbf` | done |
+| 3 | Poisson open-loop traffic, Colab notebook, predictions on record | `18f91b2` | done (not run on a GPU) |
+| 4 | CI regression check | `c4e8c1a` | done |
+| 5 | Packaging: pyproject, `inferscout` CLI, ruff, mypy | `48adca4` | done |
+| 6 | HTML report under `reports/` | `b9194c0` | done |
+| 7 | `docs/writeup.md` and README polish | `30596fc` | done |
+| 8 | `docs/interview-guide.md` | `73a18e0` | done |
+| 9 | L4 predictions + RunPod script | `3a3846b` | done (nothing rented) |
+| 10 | Quality pass | (final commit) | done |
+
+Times below are from `date` at the start and end of each task. All ten tasks finished by about 03:20, well before the 07:15 cutoff, so the session stopped early instead of inventing more work.
 
 ### 1. TTFT model (02:42–02:48)
 
@@ -40,21 +50,21 @@ Branch `auto/overnight` (already existed, at the same commit as `auto/build-ahea
 3. The TTFT fit's fixed part (~20 ms) is modeled as client-side latency (not GPU time). That matched the burst p95; it is a modeling choice checked against data, not a measurement of where the 20 ms goes.
 4. "Attention is slow on the T4 because of the Triton backend" is a hypothesis, labeled as such everywhere. A profiler trace of one long prefill on the next free Colab run would test it.
 
-### 3. Poisson open-loop traffic, Colab notebook, predictions on record (02:55–03:01)
+### 3. Poisson open-loop traffic, Colab notebook, predictions on record (02:55–03:00)
 
 - `poisson_arrivals(n, rate, seed)` in `workloads.py` (deterministic; int and float rates give the same schedule). `run_open_loop()` and `max_in_flight()` in `client.py`. `python -m inferscout.harness.run ... --arrival-rate 2 8 14` runs one open-loop level per rate, with fresh prompts and a warm-up per level. Rows carry `traffic: "poisson"`, `arrival_rate_rps`, `offered_rps`, `max_in_flight`, `concurrency: 0`.
 - New `is_closed_loop()` helper; the error report, `ResultsEvaluator`, the write-up comparison and the charts skip open-loop rows, so mixing them into a results file can't break those tools.
 - Simulator: replays open-loop levels using each request's recorded send time; new prediction mode (`--workload ... --arrival-rate ... --json`) simulates the exact schedule the harness will send.
-- **Predictions on record:** `experiments/phase1/predictions/poisson_fp16_t4.md` (+ two JSON files), committed before any open-loop run. A test fails if the simulator's output for those levels changes. Main claims: chat does not queue up to 14 req/s, it slows down (ITL p50 6.8 → 15.8 ms with ~60 in flight); rag has a TTFT knee between 2 and 3 req/s (p95 379 → 776 ms) and its ITL p95 jumps to ~170 ms once prefills overlap.
+- **Predictions on record:** `experiments/phase1/predictions/poisson_fp16_t4.md` (+ two JSON files), committed before any open-loop run. A test fails if the simulator's output for those levels changes. Main claims: chat does not queue up to 14 req/s, it slows down (ITL p50 6.8 → 15.8 ms with ~60 in flight); rag TTFT rises sharply between 2 and 3 req/s (p95 379 → 776 ms) and its ITL p95 jumps to ~170 ms once prefills overlap.
 - Notebook `notebooks/phase1_poisson.ipynb` (not run) and runbook entry "Run 4b" in `docs/gpu-runbook.md`, about 20 min, $0.
 - 9 new tests (`tests/test_open_loop.py`), 206 total pass.
 
 **Decisions:**
-1. Levels: chat 2/8/14 req/s × 256 requests, rag 1/2/3/4 req/s × 128, chosen from simulator sweeps to bracket the predicted knee (rag) and the predicted slowdown range (chat), and to keep the GPU part near 8 minutes.
+1. Levels: chat 2/8/14 req/s × 256 requests, rag 1/2/3/4 req/s × 128, chosen from simulator sweeps to bracket the predicted sharp TTFT rise (rag) and the predicted slowdown range (chat), and to keep the GPU part near 8 minutes.
 2. The notebook checks out `auto/overnight`, because the code only exists there until the PR is merged.
 3. Open-loop requests are sent from one asyncio loop. If the client falls behind, the recorded `start` times show it (the simulator replays the recorded times, not the planned ones).
 
-### 4. CI regression check (03:01–03:07)
+### 4. CI regression check (03:00–03:02)
 
 - New `inferscout/report/regression.py` with three subcommands:
   - `compare BASELINE NEW`: per level (workload × concurrency or arrival rate) and metric (TTFT p50/p95, ITL p50/p95, TPOT, output tok/s), flags moves in the bad direction beyond a tolerance. Failed requests in the new run are a regression; missing and new levels are listed.
@@ -68,7 +78,7 @@ Branch `auto/overnight` (already existed, at the same commit as `auto/build-ahea
 1. Default tolerances (TTFT p50 15%, p95 30%; ITL p50 12%, p95 30%; TPOT 12%; throughput 10%) are starting values, not derived from repeat runs. The only run-to-run evidence is two Colab sessions whose step overheads differed by ~10%, so p50 tolerances sit just above that. Recorded in the code.
 2. The accuracy check guards the model against code changes, not the GPU against slowdowns: it uses committed data only, so it is deterministic and free.
 
-### 5. Packaging: pyproject, `inferscout` CLI, ruff, mypy (03:07–03:16)
+### 5. Packaging: pyproject, `inferscout` CLI, ruff, mypy (03:02–03:06)
 
 - `pyproject.toml`: setuptools build, Python ≥ 3.11, runtime dependency `pyyaml` only; extras `charts`, `gpu` (torch, vllm), `dev` (pytest, ruff, mypy, matplotlib). Console script `inferscout`. Built a wheel locally to check it: 43 files, all six subpackages, entry point registered.
 - `inferscout <command>`: `recommend` as before, plus `predict`, `error`, `simulate`, `bench`, `bench-predict`, `quality`, `quality-compare`, `search`, `regression`, `writeup`, each passed through to the module's own `main(argv)` (same options as `python -m ...`). `inferscout --version`. `python -m inferscout ...` still works.
@@ -84,7 +94,7 @@ Branch `auto/overnight` (already existed, at the same commit as `auto/build-ahea
 1. Install is editable from a clone (`pip install -e ".[dev]"`): the package reads `data/` and `experiments/` from the checkout. Shipping those as package data would mean copying committed results into the wheel; not worth it for a portfolio repo. Noted in `pyproject.toml`.
 2. Did not run `ruff format`: reformatting every file would bury the real changes in the diff.
 
-### 6. HTML report under `reports/` (03:06–03:13)
+### 6. HTML report under `reports/` (03:06–03:09)
 
 - New `inferscout/report/html.py`, `inferscout html-report`: one static page (`reports/index.html`, 17 KiB) with seven sections: fingerprint (measured vs spec), Phase 1 tables for fp16 and AWQ, the four T4 charts, Phase 2 quality, predictor/simulator accuracy (recomputed with the same code as the CI check), the recommendation (recomputed by running `recommend` on the committed results), and the predictions on record (highlighted as PREDICTION).
 - Charts are linked by relative path (`../charts/t4/*.png`); `--embed-images` inlines them for a standalone copy. Light and dark styles follow the system setting. Every value is HTML-escaped.
@@ -95,13 +105,13 @@ Branch `auto/overnight` (already existed, at the same commit as `auto/build-ahea
 1. No new charts. The report reuses the committed PNGs, which already passed the colorblind check in session 4, and adds tables.
 2. The report is generated, then committed, so its header names the previous commit. Documented in `reports/README.md`.
 
-### 7. `docs/writeup.md` and README polish (03:09–03:15)
+### 7. `docs/writeup.md` and README polish (03:09–03:11)
 
 - New [`docs/writeup.md`](../writeup.md): the project write-up. Summary of findings, setup, one section per phase with the real T4 numbers, the predictor's error at each modeling step (roofline only → + step overhead → + TTFT model → simulator, in-sample and out-of-sample), the recommendation with the synthetic-price caveat, what has not been measured yet, limitations, and how to reproduce. Every number was checked against the committed results, the learning log or the phase docs.
 - README: CI badge, new status line linking the write-up, a Quick start (install, tests, `inferscout recommend` on the real data, `html-report`), a Phase 3 error table, stretch-goal status, Phase 5 status, and an updated repository layout (`ci/`, `reports/`, `charts/`).
 - Corrected "first seconds" to "first ~15 ms" for the burst rate in the HTML report (Phase 0 summary: the burst lasts ~15 ms).
 
-### 8. `docs/interview-guide.md` (03:11–03:16)
+### 8. `docs/interview-guide.md` (03:11–03:12)
 
 - New [`docs/interview-guide.md`](../interview-guide.md): a 60-second summary; the core concepts explained technically (prefill vs decode, roofline and ridge point, batching, KV cache, continuous batching, AWQ, TTFT/ITL/TPOT/p95, closed vs open loop, paired statistics); per phase what / why / result / lessons; nine likely questions with answers; a table of numbers to remember. It collects the learning log's one-liners and the earlier sessions' "For interviews" notes, updated with today's results.
 - Per the rules, it has no metaphors (CLAUDE.md asks for them when teaching in conversation; the overnight rules exclude them from docs).
@@ -119,3 +129,34 @@ Branch `auto/overnight` (already existed, at the same commit as `auto/build-ahea
 **Decisions:**
 1. The committed predictions use the L4 **spec sheet**, because there is no L4 fingerprint. They are probably optimistic (the T4 sustained 32% of its spec), so the script records fingerprint-based predictions on the pod as well, before the sweeps. The two together separate spec-sheet error from model error.
 2. AWQ models carry over the T4 AWQ constants and fp16 the fp16 ones, the best available for each. (The out-of-sample tests earlier used fp16 constants for AWQ, to test transfer between models.)
+
+### 10. Quality pass (03:16–03:20)
+
+- **Bug found and fixed in the simulator (existed since task 2):** after a recompute preemption, a sequence's KV context counted its generated tokens twice: once in the new prefill target and once as generated. A resumed 300-token request claimed 20 KV blocks, and a small cache crashed with "one sequence does not fit the KV cache". Found with a sweep over small cache sizes. Fixed (`gen_in_target`), with a regression test and a seeded randomized test over 60 small configurations (all requests finish, KV use never exceeds capacity). Both tests fail on the old code. **No committed number changes:** the real T4 runs never preempt (KV pool ~20× the demand), and the validation, accuracy and prediction tests still match exactly.
+- **Preemption order now matches vLLM V1:** the newest running sequence is preempted, even when it is the one asking for a block. Before, the requester was never chosen, so an older sequence could be preempted instead.
+- Stale numbers updated (test counts, the writeup's L4 paragraph and the interview guide's L4 answer now cite the committed predictions). "knee" replaced with plain wording. Session-note times corrected to the `date` readings; the earlier headers had been estimated, and were wrong.
+- HTML report regenerated. 239 tests, ruff, mypy, and the CI accuracy check pass locally; GitHub Actions passed on the previous two pushes (all three jobs).
+
+## Summary for Ashritha
+
+All 10 backlog tasks are done, in about 40 minutes of wall time. No GPU was used, nothing cost money, and no measurement was invented: every new number either comes from the committed T4 runs or is labeled as a prediction.
+
+**Biggest results:**
+1. **TTFT is now predicted within 8–12%** (it was 74–79% off), and throughput within 8–9% (was 50%). The model: calibrated prefill speed at concurrency 1, plus a queueing term with no fitted parameters.
+2. **The continuous-batching simulator predicts the AWQ run from fp16-only constants:** TTFT p50 10%, TTFT p95 12%, ITL p50 9%, throughput 4%. Building it showed that prefill attention on the T4 runs at only ~2.7% of the matmul rate (fitted; the cause is not yet profiled).
+3. **Two sets of predictions are committed before their runs:** open-loop Poisson traffic on the T4 (free) and the L4 sweeps (paid). Tests freeze both, so they can't be quietly changed after the measurements come in.
+
+### What you need to do next, in order
+1. **Review the draft PR** `auto/overnight` → `auto/build-ahead`. It builds on PR #2 (`auto/build-ahead`), which builds on PR #1.
+2. **Free Colab run 4b:** open `notebooks/phase1_poisson.ipynb` in a fresh T4 runtime. First read `experiments/phase1/predictions/poisson_fp16_t4.md` and write your own prediction in the learning log. About 20 minutes. Commit the result folder, then compare with the simulator (the notebook's last code cell does it).
+3. **Optional, free:** one PyTorch profiler trace of a ~1,300-token prefill on Colab, to test the "slow Triton attention" hypothesis behind the 2.75% fitted attention efficiency.
+4. **The paid L4 run needs your explicit OK** (about $1.32–$3.45 on RunPod; storage and minimum top-up unverified). When you're ready: `DRY_RUN=1 bash scripts/runpod_l4.sh` locally to see every step, then follow `docs/gpu-runbook.md`, Run 5.
+5. **Learning-log entries:** I didn't add any, since no GPU experiment ran. If you'd like one for the TTFT model or the simulator (analysis of existing data), we can write it together.
+6. Check the `/tmp/overnight.md` question at the top of these notes: if that file had instructions, compare them with what was done.
+
+### For interviews (this session)
+1. **Calibrate the parts you can't derive, derive the rest.** The TTFT model fits two numbers on single requests; the queueing on top has no fitted parameters, so its error under load is a real test.
+2. **A model can fit averages and still fail under load.** One prefill efficiency fit concurrency 1 well, but it made a burst of 16 short prompts 2.4× too slow in the simulator. Separating matmul from attention fixed it. The burst is what told the two fits apart.
+3. **Out-of-sample or it didn't happen.** Every headline error is on data the constants weren't fitted on: AWQ predicted from fp16, queueing predicted from single requests, and the L4 and Poisson predictions committed before their runs.
+4. **Put the model's accuracy in CI.** `inferscout regression accuracy` recomputes 18 error metrics on the real runs at every push and fails if one gets worse, so a refactor can't silently break the predictor.
+5. **Randomized tests find what example tests miss.** A sweep over small KV caches found a preemption accounting bug that no hand-written case had triggered.
