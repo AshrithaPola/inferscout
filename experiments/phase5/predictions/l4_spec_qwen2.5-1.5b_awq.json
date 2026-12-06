@@ -1,0 +1,134 @@
+{
+ "source": "prediction, not measured",
+ "model": "Qwen/Qwen2.5-1.5B-Instruct-AWQ",
+ "gpu": "NVIDIA L4",
+ "gpu_source": "spec, not measured: https://www.nvidia.com/en-us/data-center/l4/ (fetched 2026-12-05)",
+ "calibration_from": "t4:awq (carried over unchanged: ASSUMPTION)",
+ "cost_model": {
+  "step_overhead_s": 0.00231,
+  "per_seq_overhead_s": 0.000168,
+  "prefill_efficiency": 1.0,
+  "attention_efficiency": 0.0264,
+  "client_overhead_s": 0.01797,
+  "dequant_overhead": null
+ },
+ "kv_capacity_tokens": 723933,
+ "gpu_memory_utilization": 0.85,
+ "levels": [
+  {
+   "workload": "chat",
+   "concurrency": 1,
+   "num_requests": 64,
+   "mean_prompt_len": 166,
+   "mean_output_len": 191,
+   "floor": {
+    "ttft_s": 0.0038416145066666667,
+    "itl_p50_s": 0.0038508373333333333,
+    "output_tokens_per_s": 259.6870376385143
+   },
+   "simulator": {
+    "ttft_p50_s": 0.024779062667057872,
+    "ttft_p95_s": 0.02739644038597101,
+    "itl_p50_s": 0.006161171839998758,
+    "itl_p95_s": 0.006174074240000493,
+    "output_tokens_per_s": 159.72584023652308
+   }
+  },
+  {
+   "workload": "chat",
+   "concurrency": 4,
+   "num_requests": 64,
+   "mean_prompt_len": 166,
+   "mean_output_len": 191,
+   "floor": {
+    "ttft_s": 0.0058046651733333334,
+    "itl_p50_s": 0.003926101333333334,
+    "output_tokens_per_s": 1003.5126734853375
+   },
+   "simulator": {
+    "ttft_p50_s": 0.027158909181884017,
+    "ttft_p95_s": 0.04018143719223209,
+    "itl_p50_s": 0.006740770346667091,
+    "itl_p95_s": 0.006766575146666609,
+    "output_tokens_per_s": 563.7301658488863
+   }
+  },
+  {
+   "workload": "chat",
+   "concurrency": 16,
+   "num_requests": 64,
+   "mean_prompt_len": 166,
+   "mean_output_len": 191,
+   "floor": {
+    "ttft_s": 0.005955193173333333,
+    "itl_p50_s": 0.004227157333333334,
+    "output_tokens_per_s": 3534.4773005045968
+   },
+   "simulator": {
+    "ttft_p50_s": 0.03711038435957337,
+    "ttft_p95_s": 0.10591539823295566,
+    "itl_p50_s": 0.009035271040000126,
+    "itl_p95_s": 0.009137534506666656,
+    "output_tokens_per_s": 1576.9678560113348
+   }
+  },
+  {
+   "workload": "rag",
+   "concurrency": 1,
+   "num_requests": 32,
+   "mean_prompt_len": 1263,
+   "mean_output_len": 48,
+   "floor": {
+    "ttft_s": 0.028490411659636363,
+    "itl_p50_s": 0.003948847786666667,
+    "output_tokens_per_s": 224.2086929385789
+   },
+   "simulator": {
+    "ttft_p50_s": 0.09183874362239508,
+    "ttft_p95_s": 0.11266434711030415,
+    "itl_p50_s": 0.006260376960000258,
+    "itl_p95_s": 0.006281976533333733,
+    "output_tokens_per_s": 124.7793842311104
+   }
+  },
+  {
+   "workload": "rag",
+   "concurrency": 4,
+   "num_requests": 32,
+   "mean_prompt_len": 1263,
+   "mean_output_len": 48,
+   "floor": {
+    "ttft_s": 0.030649483232969697,
+    "itl_p50_s": 0.004318143146666667,
+    "output_tokens_per_s": 605.8418785314092
+   },
+   "simulator": {
+    "ttft_p50_s": 0.11091418561606015,
+    "ttft_p95_s": 0.2296142730878511,
+    "itl_p50_s": 0.007104235733333297,
+    "itl_p95_s": 0.029677368639760004,
+    "output_tokens_per_s": 298.070254634228
+   }
+  },
+  {
+   "workload": "batch",
+   "concurrency": 32,
+   "num_requests": 128,
+   "mean_prompt_len": 321,
+   "mean_output_len": 195,
+   "floor": {
+    "ttft_s": 0.009583314783206611,
+    "itl_p50_s": 0.00510872576,
+    "output_tokens_per_s": 5131.497677516132
+   },
+   "simulator": {
+    "ttft_p50_s": 0.04852292265034963,
+    "ttft_p95_s": 0.3665844450976408,
+    "itl_p50_s": 0.012629115093333532,
+    "itl_p95_s": 0.020123622218145343,
+    "output_tokens_per_s": 2183.911515239859
+   }
+  }
+ ],
+ "predicted_on": "2026-12-06"
+}

@@ -16,6 +16,7 @@ from inferscout.recommender import quick
 COMMANDS = {
     "predict": ("inferscout.predictor.cli", "roofline predictions for a model on a GPU across concurrency levels"),
     "error": ("inferscout.predictor.error", "prediction error against a measured Phase 1 summary"),
+    "predict-plan": ("inferscout.predictor.plan", "predictions for the planned sweeps on a GPU, before the run"),
     "simulate": ("inferscout.predictor.simulator", "continuous-batching simulator: validate on a run, or predict"),
     "bench": ("inferscout.harness.run", "benchmark a running vLLM server (closed loop or Poisson)"),
     "bench-predict": ("inferscout.harness.predict", "Phase 1 floors and KV-cache capacity before a run"),

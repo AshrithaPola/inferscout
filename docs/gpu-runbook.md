@@ -144,7 +144,11 @@ Predictions on record (committed before the run): [`experiments/phase1/predictio
 - RunPod bills per second and has no spot instances (from its pricing page). **Stop and terminate the pod as soon as the files are downloaded.** An idle pod still bills.
 - Log the session in the README budget tracker: date / provider / GPU / hours / cost.
 
-**Plan (~2.5 h of work + slack, 5 h hard cap):**
+**One script does all of it:** [`scripts/runpod_l4.sh`](../scripts/runpod_l4.sh). From a terminal on the pod: `git clone https://github.com/AshrithaPola/inferscout.git && cd inferscout && bash scripts/runpod_l4.sh 2>&1 | tee l4_run.log`. It checks the GPU is an L4, installs, fingerprints, writes fingerprint-based predictions **before** any sweep, runs the fp16 and AWQ sweeps (plus the optional 1.5B AWQ sweep if under 150 min), zips the results and prints the cost so far. No new sweep starts after 240 min. It never stops the pod unless you set `AUTO_STOP=1`. `DRY_RUN=1 bash scripts/runpod_l4.sh` prints every command without running anything (CI runs this).
+
+Predictions made from the L4 spec sheet are already committed: [`experiments/phase5/predictions/`](../experiments/phase5/predictions/README.md).
+
+**The same plan, step by step (~2.5 h of work + slack, 5 h hard cap):**
 
 | Step | Time | Commands |
 |---|---|---|
