@@ -1,0 +1,17 @@
+{
+  "already_initialized": true,
+  "total_bytes": 15637086208,
+  "smi_used_before_bytes": 3145728,
+  "smi_used_after_context_bytes": 110100480,
+  "smi_used_after_cublas_bytes": 160432128,
+  "free_after_context_bytes": 15527116800,
+  "free_after_cublas_bytes": 15476785152,
+  "allocated_after_cublas_bytes": 8519680,
+  "reserved_after_cublas_bytes": 20971520,
+  "cached_after_cublas_bytes": 12451840,
+  "context_bytes": 109969408,
+  "cublas_bytes": 50331648,
+  "usable_bytes": 15479078912,
+  "free_when_full_bytes": 8192000,
+  "reserved_when_full_bytes": 15489564672
+}
