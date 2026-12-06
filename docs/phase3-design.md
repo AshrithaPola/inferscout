@@ -59,6 +59,14 @@ T4 fit (Qwen2.5-0.5B, 96 requests per model): fp16 fixed 3.57 ms, efficiency 0.2
 
 Not modeled: all C requests arriving together at the start of a level, chunked prefill splitting long prompts, preemption. These raise the measured mean and p95 above the predicted p50.
 
+## Continuous-batching simulator (`inferscout/predictor/simulator.py`)
+
+A discrete-event replay of a vLLM V1 engine: one loop iteration per GPU step, chunked prefill under a token budget, first-come-first-served admission limited by sequence slots and KV blocks, recompute preemption when blocks run out. Step time = roofline + step overhead (2.25 ms) + 0.191 ms per running sequence beyond the first + prefill attention at ~2.7% of the sustained rate (split TTFT fit). It produces per-request records in the harness format, so the same `summarize()` gives p50/p95.
+
+Validation on the T4 runs ([experiments/phase1/results/simulator_validation.md](../experiments/phase1/results/simulator_validation.md)): out-of-sample on AWQ with every constant from fp16, TTFT p50 10%, TTFT p95 12%, ITL p50 9%, throughput 4% mean absolute error. ITL p95 is weak (36%) because the simulator has no timing noise.
+
+Use it for: p95 latency, burst arrivals, open-loop traffic (requests with `arrival_s`), KV-cache pressure on larger models. Use the analytic `predict()` for fast pruning and floors.
+
 ## Known limits
 
 - No dequantization cost for AWQ/GPTQ kernels: quantized compute-bound phases (prefill) are predicted at the fp16 rate.

@@ -29,6 +29,20 @@ def test_fit_recovers_known_line():
     assert prefill_s(M05, T4, 1000, cal) == pytest.approx(0.005 + roofline_prefill_s(M05, T4, 1000) / 0.3)
 
 
+def test_split_fit_recovers_known_attention_efficiency():
+    from inferscout.predictor.ttft import prefill_parts_s
+    # synthetic: ttft = 20 ms + linear at the roofline rate + attention / 0.03
+    samples = []
+    for p in (64, 200, 1000, 1500):
+        lin, att, _ = prefill_parts_s(M05, T4, p)
+        samples.append((p, 0.02 + lin + att / 0.03))
+    cal = fit_prefill(M05, T4, samples, split_attention=True)
+    assert cal.efficiency == 1.0
+    assert cal.attention_efficiency == pytest.approx(0.03)
+    assert cal.fixed_s == pytest.approx(0.02)
+    assert prefill_s(M05, T4, 1500, cal) == pytest.approx(samples[-1][1])
+
+
 def test_fit_floors_fixed_at_zero():
     # synthetic: a negative intercept would mean "faster than free"; refit through the origin
     samples = [(p, max(1e-4, roofline_prefill_s(M05, T4, p) / 0.5 - 0.004)) for p in (300, 800, 1500)]
