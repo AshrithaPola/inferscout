@@ -13,25 +13,102 @@ One entry per experiment. Newest at the top.
 - **Why:** The explanation for the result, including where my prediction was wrong.
 - **Interview-ready one-liner:** One sentence I could say in an interview.
 
-## 2026-10-31: Usable GPU memory (PROVISIONAL: rerun after fix)
+## 2026-12-05: Phase 2 quality: fp16 vs AWQ Qwen2.5-0.5B on GSM8K
+
+- **Phase:** 2 (Quality eval)
+- **Experiment:** Colab T4, branch `auto/build-ahead` at 8264d3a, `notebooks/phase2_quality.ipynb`. 200 GSM8K test questions (`data/quality/gsm8k_test_sample200.jsonl`), the same prompt for both models ("solve step by step, end with 'Answer: <number>'"), temperature 0, `max_tokens` 512, vLLM 0.34.0 chat endpoint. fp16 `Qwen/Qwen2.5-0.5B-Instruct` vs `Qwen/Qwen2.5-0.5B-Instruct-AWQ`, then a paired comparison with a 3-point gate. Results: `experiments/phase2/results/`. Each model took about 3 minutes, model load included.
+- **What I predicted:** no accuracy prediction was written down before the run. The only numbers on record were the synthetic placeholder in `data/synthetic/quality_drops_synthetic.json` (AWQ 1.5 points below fp16, made up so the recommender could run) and `docs/phase2-design.md`'s expectation that with 200 questions most verdicts would come out inconclusive.
+- **What happened:**
+
+  | | fp16 | AWQ |
+  |---|---|---|
+  | Correct | 83 / 200 = **41.5%** (95% CI 34.9–48.4) | 61 / 200 = **30.5%** (95% CI 24.5–37.2) |
+  | No answer found / errors | 0 / 0 | 0 / 0 |
+  | Mean output tokens | 300 | 285 |
+  | Hit the 512-token cap | 8 (all wrong) | 6 (all wrong) |
+
+  - Paired: both correct 41, both wrong 97, **only fp16 correct 42, only AWQ correct 20**.
+  - **Drop 11.0 points, 95% CI 3.4–18.6, McNemar p = 0.007. Verdict: fail**, and conclusive: the whole interval is above the 3-point gate.
+  - I re-scored all 400 outputs locally with `inferscout/quality/scoring.py` and recomputed the comparison: identical.
+- **Why:**
+  - **The placeholder was 7× too optimistic.** An 11-point drop is large. A likely reason (not tested here): a 0.5B model has few parameters to spare, so rounding each weight to 4 bits removes a bigger share of what it knows than in a 7B model. And a GSM8K answer is a chain of steps, so a small error early in the chain makes the final number wrong.
+  - **The result is conclusive even though the two accuracy intervals overlap** (34.9–48.4 vs 24.5–37.2). The paired test only uses the 62 questions where the models disagree. 42 of those went to fp16 and 20 to AWQ. If AWQ were as good as fp16, a 42/20 split would happen by chance less than 1% of the time (p = 0.007).
+  - **AWQ does not just lose answers; it changes them.** It got 20 questions right that fp16 got wrong. Quantization moves the model's output on many questions, and the net effect is a loss.
+  - The 512-token cap didn't distort the comparison: 8 vs 6 capped answers, all wrong for both models.
+- **What it changes:** the recommender, given the real comparison, now rejects AWQ ("accuracy drop 11.0 pts > 2 allowed") and picks fp16 at concurrency 16 for chat. With the synthetic placeholder it had picked AWQ (`experiments/phase1/results/recommend_chat_t4.md`). Making that first real run work exposed a bug: the recommender matched the compare file's run labels (`qwen2.5-0.5b_awq_t4`) against model names (`Qwen2.5-0.5B-Instruct-AWQ`), found no verdict for either model, and rejected everything without saying why. Fixed, with tests: labels map to models through each run's `summary.json`, and every quality rejection is now printed.
+- **Interview-ready one-liner:** "On a T4, 4-bit AWQ made Qwen2.5-0.5B decode 1.5× faster and serve ~30% more tokens per second, but it lost 11 points on GSM8K (41.5% → 30.5%, paired 95% CI 3.4–18.6). So my recommender rejects it and serves fp16. That's the point of making the recommender quality-aware: the fastest config was the wrong answer."
+
+## 2026-12-05: Clean Phase 1 rerun: fresh prompts at every level
+
+- **Phase:** 1 (Benchmark harness)
+- **Experiment:** Colab T4, branch `auto/build-ahead` at 8264d3a: the same sweeps as the first run (chat c = 1, 4, 16; rag c = 1, 4; batch c = 32) for fp16 and AWQ Qwen2.5-0.5B-Instruct, now with fresh prompt contents for every level and every warm-up (`prompts_fresh_per_level: true`). The results replace the first run's in `experiments/phase1/results/qwen2.5-0.5b_{fp16,awq}_t4/`.
+- **What I predicted:** (from the first-run entry below) rag c = 4 TTFT had been measured on cached prompts, so with fresh prompts it would rise well above ~45 ms and rag c = 4 throughput would fall. Chat and batch have short prompts, so they would barely move, and ITL p50 would not change.
+- **What happened:**
+
+  | | fp16: first run → clean | AWQ: first run → clean |
+  |---|---|---|
+  | rag c = 4, TTFT p50 | 45 → **232 ms** | 42 → **273 ms** |
+  | rag c = 4, output tokens/s | 432 → **180** | 577 → **193** |
+  | rag c = 4, TPOT mean | 8.0 → 16.4 ms | 5.8 → 13.8 ms |
+  | rag c = 4, ITL p50 | 7.5 → 7.8 ms | 5.3 → 5.6 ms |
+  | chat c = 1, ITL p50 | 5.87 → 6.05 ms | 3.95 → 4.03 ms |
+  | chat c = 16, output tokens/s | 1,533 → 1,501 | 1,807 → 1,945 |
+  | rag c = 1, TTFT p50 | 185 → 186 ms | 189 → 194 ms |
+
+  - Recalibrated per-step overhead (median gap over the c = 1 rows): **fp16 2.25 ms** (chat 1.95, rag 2.54), **AWQ 2.31 ms** (chat 2.12, rag 2.49). The first run gave 2.06 / 2.20 ms. With the new values, predicted ITL at c = 1 and chat c = 4 is within ±5% of measured for both models.
+  - AWQ decode speedup at chat c = 1: 6.05 / 4.03 = **1.50×**. The predictor with both overheads gives (4.10 + 2.25) / (1.91 + 2.31) = 1.50×.
+- **Why:**
+  - **The prediction held.** The prefix cache had made rag c = 4 look ~5× faster to the first token and 2.4–3× higher in throughput than it is. TPOT doubled because other requests' ~1,260-token prefills now really run between a request's decode steps. ITL p50 barely moved, because most gaps between tokens don't have a prefill in them.
+  - **rag TTFT is now higher at c = 4 than at c = 1 (232 vs 186 ms), as it should be.** A new request often arrives while another request's long prefill is running and has to wait for it.
+  - **AWQ prefill is a little slower than fp16:** rag TTFT +4% at c = 1 and +17% at c = 4. Prefill is compute-bound, so 4-bit weights save nothing there, and unpacking them costs extra math. This is the effect `DEQUANT_COMPUTE_OVERHEAD` is meant to capture. I left it at 0: the TTFT model is already 3–4× too optimistic for both models, so fitting a 4–17% term on top of that would be noise.
+  - **The overhead rose ~0.1–0.2 ms between the two runs** although ITL at c = 1 wasn't affected by the cache. Each Colab session gets a different T4 machine (and CPU), and part of this overhead is CPU work per step. Expect ~10% run-to-run variation in it.
+- **Interview-ready one-liner:** "My first benchmark reused the same prompts at every concurrency level, and vLLM's prefix cache made long-prompt TTFT look 5× better under load than it was: 45 ms vs 232 ms. I caught it from a per-request pattern, where exactly the warm-up prompts were fast, fixed the harness to send fresh prompts, and reran. Throughput for that workload dropped from 432 to 180 tokens/s."
+
+## 2026-12-05: First serving benchmark: Qwen2.5-0.5B fp16 vs AWQ on vLLM
+
+- **Phase:** 1 (Benchmark harness)
+- **Experiment:** Colab T4, branch `auto/build-ahead`, `notebooks/phase1_run.ipynb` (plus the AWQ cell from `docs/gpu-runbook.md`). vLLM serving `Qwen/Qwen2.5-0.5B-Instruct` (fp16) and then `Qwen/Qwen2.5-0.5B-Instruct-AWQ`, `--dtype half --max-model-len 2048 --gpu-memory-utilization 0.85`. Harness workloads, both models: chat (c = 1, 4, 16), rag (c = 1, 4), batch (c = 32). Run at commit 1dcc2ee, vLLM 0.34.0. Every number below is from that run's files, which were committed until the clean rerun (entry above) replaced them; the AWQ figures from an even earlier console run (4.1 ms, 1.44×) had already been replaced.
+- **Superseded:** this run sent the same prompts at every concurrency level, so its TTFT after each workload's first level, and its rag c = 4 throughput, were inflated by vLLM's prefix cache. The clean rerun (entry above) measures by how much and replaces these files. The ITL, weights and KV-cache findings below still hold.
+- **What I predicted:** the roofline floors in the "Predictions" section of `docs/phase1-design.md`, made before the run: ITL floor 4.08 ms (fp16) and ~1.9 ms (AWQ); AWQ decode ~2.1× faster, not 4×, because the fp16 embedding matrix is 59% of AWQ's bytes per step; weights 0.92 / 0.43 GiB; KV cache ≤ 988k tokens (fp16) and ≤ ~1.04M (AWQ), as upper bounds because activation memory isn't subtracted.
+- **What happened:**
+
+  | | Predicted | Measured | Measured / predicted |
+  |---|---|---|---|
+  | ITL p50, fp16, chat c = 1 | ≥ 4.08 ms (floor) | **5.87 ms** | 1.44× (+1.8 ms) |
+  | ITL p50, AWQ, chat c = 1 | ≥ 1.86 ms (floor) | **3.95 ms** | 2.12× (+2.1 ms) |
+  | AWQ decode speedup over fp16 (chat c = 1) | 2.1× | **1.49×** | |
+  | Output tokens/s, chat c = 16 (fp16 / AWQ) | | **1,533 / 1,807** | AWQ +18% |
+  | Weights | 0.92 / 0.43 GiB | **0.93 / 0.43 GiB** | matches |
+  | KV cache (fp16 / AWQ) | ≤ 988k / ≤ ~1.04M tokens | **913k / 954k tokens** | ~92% / ~91% of the bound |
+
+  - rag TTFT p50 was **185 ms at c = 1 but 45 ms at c = 4**. More concurrency can't make the first token faster. My first guess was a cold start, so I added warm-up before every level. The rerun's per-request data shows the real cause, **vLLM's prefix cache**: in the rag c = 1 level, requests 0–3 had TTFT ~30 ms and requests 4–31 had 130–240 ms. Requests 0–3 were exactly the 4 warm-up requests, whose prompts the server had already seen. The harness sent the same prompts at every level, so at c = 4 every prompt was already cached and its prefill was skipped. The vLLM log confirms `enable_prefix_caching=True` and a prefix-cache hit rate climbing to 53% during rag c = 4. **Fixed:** every level and every warm-up now gets its own random token contents, with the same lengths (`with_fresh_prompts()` in `inferscout/harness/workloads.py`). Until a rerun, TTFT is only trustworthy for each workload's first level, minus its first 4 requests.
+  - **Calibrated per-step overhead: 2.06 ms (fp16), 2.20 ms (AWQ)** (`CALIBRATED_STEP_OVERHEAD_S` in `inferscout/predictor/roofline.py`). Each is the median of (measured ITL p50 − roofline step time) over the c = 1 rows: fp16 chat 1.77 / rag 2.35 ms, AWQ chat 2.04 / rag 2.36 ms. With it, predicted ITL at c = 1 and chat c = 4 is within ±5% of measured for both models (in-sample; reports in `prediction_error.md` next to each run). The gap is larger at higher concurrency: fp16 4.1 ms at c = 16 and 8.0 ms at c = 32; AWQ 4.2 and 7.5 ms. So there is also a cost **per running sequence** (scheduling, sampling, attention launches), roughly 0.2 ms per extra sequence, which the roofline does not model yet. Fitting one constant on all rows would give 2.76 ms and overpredict c = 1 by 17%.
+  - **TTFT is 3–4× the roofline floor even without the cache:** rag c = 1 (new prompts, ~1,260 tokens) 185 ms (fp16) and 189 ms (AWQ) vs a 49 ms floor. AWQ prefill is no faster than fp16: prefill is compute-bound, and 4-bit weights only cut the bytes read. The roofline assumes prefill runs at the sustained 20.5 TFLOPS. vLLM on the T4 uses the `TRITON_ATTN` backend (FlashAttention 2 needs a newer GPU), and CUDA graphs only cover small batches, so long prefills run without them. Which of these costs the most is not measured yet.
+- **Why:**
+  - **The floors held:** every measured ITL is above its roofline floor, which is what a floor must do.
+  - **A fixed ~2 ms per decode step sits on top of the memory time.** fp16: 5.87 − 4.08 = 1.8 ms; AWQ: 3.95 − 1.86 = 2.1 ms. This time doesn't depend on model size: it covers kernel launches, the scheduler, sampling and Python work per step. For a model this small it is a third (fp16) to half (AWQ) of every step.
+  - **That fixed cost is why AWQ gained only 1.49×.** Quantization shrinks only the memory part of the step, and a fixed cost doesn't shrink. With one shared 2 ms overhead, the predicted speedup would be (4.08 + 2) / (1.86 + 2) = 1.58×, much closer to 1.49× than 2.1×. With each model's fitted overhead, the predictor gives (4.10 + 2.06) / (1.91 + 2.20) = 1.50×. AWQ's fitted overhead is only ~0.14 ms larger than fp16's (2.20 vs 2.06 ms; chat +0.27, rag +0.01 ms), so unpacking 4-bit weights adds little per decode step on the T4. (The first run's console numbers suggested ~0.4 ms; the rerun's files don't support that.)
+  - **Weights matched** because they're simple arithmetic: parameters × bytes, with AWQ's fp16 embedding matrix counted in full.
+  - **The KV cache came in at ~91–92% of the upper bound,** as expected. vLLM also reserves memory for activations (measured in its profiling forward pass) and CUDA graphs. The gap is (988k − 913k) × 12,288 B ≈ 0.86 GiB for fp16 and (1.04M − 954k) × 12,288 B ≈ 1.0 GiB for AWQ. Either way the pool holds ~900k tokens, ~20× what the largest sweep needs, so KV pressure played no part.
+- **Interview-ready one-liner:** "My roofline predicted 4-bit AWQ would decode 2.1× faster than fp16 on a T4, after accounting for the fp16 embedding matrix. Measured, it was 1.49×, because every decode step also carries ~2 ms of fixed overhead that quantization can't shrink. For a 0.5B model that overhead is a third to half of each step, so I added it to the predictor as a calibrated parameter: 2.06 ms (fp16) and 2.20 ms (AWQ) on the T4. A second lesson: identical prompts at every concurrency level let vLLM's prefix cache skip the prefill, which made TTFT look 4× better at higher load, so my harness now sends fresh prompts at every level."
+
+## 2026-10-31: Usable GPU memory (rerun with the fixed script: 2026-12-05)
 
 - **Phase:** 0 (Hardware fingerprint), step 5
-- **Experiment:** Colab T4, commit 743271c, `experiments/phase0/05_memory.py` in a fresh process. Read nvidia-smi before touching CUDA, after creating the CUDA context, and after a first 1024×1024 fp16 matmul (loads cuBLAS). Then allocated `uint8` tensors (256 MiB chunks, then 2 MiB chunks) until out-of-memory, and summed them.
+- **Experiment:** Colab T4, `experiments/phase0/05_memory.py` in a fresh process. Read nvidia-smi before touching CUDA, after creating the CUDA context, and after a first 1024×1024 fp16 matmul (loads cuBLAS). Then allocated `uint8` tensors (256 MiB chunks, then 2 MiB chunks) until out-of-memory, and summed them. First run at commit 743271c (crashed on its sanity check); rerun with the fixed script on branch `auto/build-ahead`.
 - **What I predicted:** _(not recorded at the time; fill in if remembered)_
-- **What happened (provisional, rerun after fix):**
-  - nvidia-smi used: before / +context / +cuBLAS = **0 / 105 / 153 MiB**
-  - CUDA context: **105 MiB**. cuBLAS (first matmul): **48 MiB**.
-  - Usable by tensors: **14.42 GiB** = 99.0% of the 14.56 GiB CUDA total, 90.1% of the 16 GiB on the box.
-  - Free left when full: **8 MiB**. Allocator reserved when full: **14.43 GiB**.
-  - The script then **crashed** on `assert usable_bytes <= free_after_cublas_bytes`, before saving anything. These numbers exist only in the Colab output.
-- **Why (crash):**
-  - PyTorch does not return freed tensor memory to the driver. Its caching allocator keeps freed blocks and reuses them for the next allocation, because asking the driver (`cudaMalloc`) is slow. `torch.cuda.memory_allocated()` counts bytes behind live tensors; `torch.cuda.memory_reserved()` counts everything the allocator holds from the driver. The difference is the cache.
-  - nvidia-smi and `torch.cuda.mem_get_info()` ask the driver, so cached blocks count as **used** there. If any of the test matmul's memory was still cached when `free_after_cublas` was read, those bytes were missing from "free", but the grab loop got them back from the cache. Result: usable > free_after_cublas, even though nothing is wrong with the GPU.
-  - Example: 4 MiB cached after the matmul. Driver free = X. The grab loop gets X from the driver plus 4 MiB from the cache = X + 4 MiB > X.
-  - Caveat: the script already calls `empty_cache()` after the matmul, which should release unused cached blocks. So the cache may not be the whole story. The fixed script records `allocated/reserved/cached_after_cublas_bytes` and prints "usable − free after setup" so the rerun shows the actual size of the gap.
+- **What happened:**
+  - **Usable by tensors: 14.42 GiB** = 99.0% of the 14.56 GiB CUDA total, 90.1% of the 16 GiB on the box. Same value in the first run and the rerun.
+  - **Rerun: usable − free after setup = +2.2 MiB; cached after cuBLAS = 12 MiB.** The fixed check (usable ≤ free after setup + cached + 32 MiB) passes: 2.2 MiB ≤ 12 + 32 MiB. Results saved to `memory_tesla_t4.json` and the fingerprint.
+  - First run (743271c): nvidia-smi used before / +context / +cuBLAS = 0 / 105 / 153 MiB, so CUDA context 105 MiB and cuBLAS 48 MiB. Free left when full 8 MiB; allocator reserved when full 14.43 GiB. It then crashed on `assert usable_bytes <= free_after_cublas_bytes` before saving anything.
+- **Why (the old crash):**
+  - PyTorch does not return freed tensor memory to the driver. Its caching allocator keeps freed blocks and reuses them, because asking the driver (`cudaMalloc`) is slow. `torch.cuda.memory_allocated()` counts bytes behind live tensors; `torch.cuda.memory_reserved()` counts everything the allocator holds from the driver. The difference is the cache.
+  - nvidia-smi and `torch.cuda.mem_get_info()` ask the driver, so cached blocks count as **used** there. They are missing from "free after setup", but the grab loop gets them back from the cache.
+  - **The rerun measured the size of the effect: it is small.** 12 MiB were still cached after the cuBLAS step, and tensors filled 2.2 MiB more than "free after setup". That gap is well inside the 12 MiB cache, so the cache explains it. The old check required usable ≤ free with **zero tolerance**, so a ~2 MiB gap was enough to crash it. It was a ~2 MiB accounting gap, not a large cache and not a GPU problem.
+  - Why 12 MiB stayed cached even after `empty_cache()` (likely): `empty_cache()` only returns memory segments that are entirely free. A segment that also holds something still alive (such as cuBLAS's workspace, which PyTorch allocates through its own allocator) keeps its free part in the cache.
 - **Fix (2026-12-05):** the check is now `usable <= free_after_cublas + cached_after_cublas + 32 MiB`, implemented as the pure function `check_usable_memory()` with unit tests on a simulated GPU (`tests/test_memory.py`). Results are saved **before** the checks, so a failed check prints the problem and exits non-zero without losing data.
-- **What the numbers already mean (if the rerun confirms them):** a model server on a T4 gets ~14.4 GiB for weights + KV cache + activations, not 16 GB. A 3B fp16 model (~6 GB = ~5.6 GiB of weights) leaves ~8.8 GiB for KV cache and activations.
-- **Interview-ready one-liner:** "Out of a '16 GB' T4, PyTorch could fill 14.42 GiB. ECC and the driver take ~1.4 GiB, and the CUDA context plus cuBLAS another ~150 MiB. My first sanity check failed because the driver counts PyTorch's cached-but-free blocks as used, so I fixed the accounting and made the script save results before checking."
+- **What the numbers mean:** a model server on a T4 gets ~14.4 GiB for weights + KV cache + activations, not 16 GB. A 3B fp16 model (~6 GB = ~5.6 GiB of weights) leaves ~8.8 GiB for KV cache and activations.
+- **Interview-ready one-liner:** "Out of a '16 GB' T4, PyTorch can fill 14.42 GiB: ECC and the driver take ~1.4 GiB, and the CUDA context plus cuBLAS another ~150 MiB. My first sanity check crashed over a 2 MiB gap, because the driver counts PyTorch's cached-but-free blocks as used and my check had no tolerance. The fix accounts for the cache, allows a small tolerance, and saves the data before checking."
 
 ## 2026-10-31: Matmul throughput (fp32 / fp16 sweep + 30 s sustained burst)
 

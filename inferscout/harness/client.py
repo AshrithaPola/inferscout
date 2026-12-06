@@ -32,6 +32,7 @@ class RequestRecord:
     end: float | None = None  # perf_counter when the stream finished
     output_tokens: int | None = None  # from the server's usage report, if it sent one
     error: str | None = None
+    text: str = ""  # generated text, concatenated (used by the quality eval)
 
     @property
     def ok(self) -> bool:
@@ -97,31 +98,40 @@ class SSEParser:
         return out
 
 
-def _event_has_text(event: dict) -> bool:
+def _event_text(event: dict) -> str:
+    """Generated text in one event: `text` for /v1/completions, `delta.content` for chat."""
+    parts = []
     for choice in event.get("choices") or []:
-        if isinstance(choice, dict) and (choice.get("text") or (choice.get("delta") or {}).get("content")):
-            return True
-    return False
+        if isinstance(choice, dict):
+            parts.append(choice.get("text") or (choice.get("delta") or {}).get("content") or "")
+    return "".join(parts)
 
 
 async def send_request(base_url: str, model: str, req: Request, timeout_s: float = 600.0,
                        extra_body: dict | None = None) -> RequestRecord:
-    """Send one streaming /v1/completions request and timestamp every chunk of generated text.
+    """Send one streaming request and timestamp every chunk of generated text.
+
+    Token-ID prompts go to /v1/completions with ignore_eos (fixed output length, for speed
+    benchmarks); text prompts go to /v1/chat/completions and stop naturally (quality eval).
 
     Never raises for server or network problems: they end up in RequestRecord.error, so one bad
     request can't stop a sweep. A request only counts as OK if the stream ended with `data: [DONE]`.
     """
-    url = urlsplit(base_url.rstrip("/") + "/v1/completions")
+    chat = req.prompt_text is not None
+    url = urlsplit(base_url.rstrip("/") + ("/v1/chat/completions" if chat else "/v1/completions"))
     body = {
         "model": model,
-        "prompt": req.prompt_token_ids,
         "max_tokens": req.max_tokens,
         "temperature": 0.0,
-        "ignore_eos": True,  # vLLM extension: always generate exactly max_tokens
         "stream": True,
         "stream_options": {"include_usage": True},
-        **(extra_body or {}),
     }
+    if chat:
+        body["messages"] = [{"role": "user", "content": req.prompt_text}]
+    else:
+        body["prompt"] = req.prompt_token_ids
+        body["ignore_eos"] = True  # vLLM extension: always generate exactly max_tokens
+    body.update(extra_body or {})
     payload = json.dumps(body).encode()
     head = (
         f"POST {url.path} HTTP/1.1\r\nHost: {url.netloc}\r\nContent-Type: application/json\r\n"
@@ -166,8 +176,9 @@ async def send_request(base_url: str, model: str, req: Request, timeout_s: float
                         raise ValueError(f"stream event is not a JSON object: {msg[:100]}")
                     if "error" in event and not event.get("choices"):
                         rec.error = f"stream error: {event['error']}"
-                    if _event_has_text(event):
+                    if text := _event_text(event):
                         rec.chunk_times.append(now)
+                        rec.text += text
                     if isinstance(event.get("usage"), dict):
                         rec.output_tokens = event["usage"].get("completion_tokens")
                 if done:
@@ -220,3 +231,40 @@ async def run_load(base_url: str, model: str, requests: list[Request], concurren
     wall_end = time.perf_counter()
     records.sort(key=lambda r: r.index)
     return RunResult(concurrency=concurrency, wall_start=wall_start, wall_end=wall_end, records=records)
+
+
+async def run_open_loop(base_url: str, model: str, requests: list[Request], send_times_s: list[float],
+                        timeout_s: float = 600.0, extra_body: dict | None = None) -> RunResult:
+    """Send request i at send_times_s[i] seconds after the start, whether or not earlier requests
+    have finished (open loop, e.g. Poisson arrivals). Unlike run_load, the number in flight is not
+    capped: if the server falls behind, requests pile up and TTFT grows, which is the point.
+
+    RunResult.concurrency is 0 for open-loop runs. Each record's `start` is when it was actually
+    sent, so a late send (event loop busy) shows up in the data instead of being hidden."""
+    if len(send_times_s) != len(requests):
+        raise ValueError("need one send time per request")
+    wall_start = time.perf_counter()
+
+    async def one(req: Request, at: float) -> RequestRecord:
+        delay = wall_start + at - time.perf_counter()
+        if delay > 0:
+            await asyncio.sleep(delay)
+        return await send_request(base_url, model, req, timeout_s, extra_body)
+
+    records = list(await asyncio.gather(*(one(r, t) for r, t in zip(requests, send_times_s))))
+    wall_end = time.perf_counter()
+    records.sort(key=lambda r: r.index)
+    return RunResult(concurrency=0, wall_start=wall_start, wall_end=wall_end, records=records)
+
+
+def max_in_flight(records: list[RequestRecord]) -> int:
+    """Largest number of requests that were sent but not yet finished at the same time."""
+    events = []
+    for r in records:
+        end = r.end if r.end is not None else (r.chunk_times[-1] if r.chunk_times else r.start)
+        events += [(r.start, 1), (end, -1)]
+    cur = best = 0
+    for _, d in sorted(events, key=lambda e: (e[0], e[1])):
+        cur += d
+        best = max(best, cur)
+    return best

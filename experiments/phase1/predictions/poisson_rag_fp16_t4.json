@@ -1,0 +1,227 @@
+{
+ "source": "prediction (simulator), not measured",
+ "header": "Qwen/Qwen2.5-0.5B-Instruct on Tesla T4 (measured: fingerprint_tesla_t4.json); step overhead 2.25 ms, per-seq overhead 0.191 ms (calibrated), prefill efficiency 1.000 (attention 0.0275), client overhead 17.43 ms, KV 913,408 tokens, token budget 2048",
+ "model": "Qwen/Qwen2.5-0.5B-Instruct",
+ "gpu": "Tesla T4",
+ "label": "fp16",
+ "cost_model": {
+  "step_overhead_s": 0.00225,
+  "per_seq_overhead_s": 0.000191,
+  "prefill_efficiency": 1.0,
+  "attention_efficiency": 0.0275,
+  "client_overhead_s": 0.01743,
+  "dequant_overhead": null
+ },
+ "engine": {
+  "kv_capacity_tokens": 913408,
+  "max_num_batched_tokens": 2048,
+  "max_num_seqs": 256,
+  "block_size": 16
+ },
+ "levels": [
+  {
+   "workload": "rag",
+   "concurrency": 0,
+   "arrival_rate_rps": 1.0,
+   "simulated": {
+    "concurrency": 0,
+    "num_requests": 128,
+    "num_ok": 128,
+    "num_errors": 0,
+    "errors": [],
+    "wall_time_s": 140.22627994320476,
+    "ttft_s": {
+     "mean": 0.2020516434031478,
+     "p50": 0.19650771540471013,
+     "p95": 0.28466217337226357,
+     "max": 0.40799569005962155
+    },
+    "itl_s": {
+     "mean": 0.007958398106647469,
+     "p50": 0.00640749820587061,
+     "p95": 0.006945752393548332,
+     "max": 0.23432854496884659
+    },
+    "tpot_s": {
+     "mean": 0.007923670532754857,
+     "p50": 0.0064106603720545455,
+     "p95": 0.013907289340945041,
+     "max": 0.01787926211946151
+    },
+    "e2e_s": {
+     "mean": 0.5866039269157618,
+     "p50": 0.5424604863430242,
+     "p95": 0.9437334756072039,
+     "max": 1.1146855430366855
+    },
+    "output_tokens_total": 6313,
+    "prompt_tokens_total": 163198,
+    "output_tokens_per_s": 45.0200918298405,
+    "total_tokens_per_s": 1208.8390283808164,
+    "requests_per_s": 0.9128103523237105,
+    "requests_chunks_ne_tokens": 0,
+    "peak_gpu_memory_bytes": null,
+    "source": "simulated",
+    "preemptions": 0,
+    "steps": 5006,
+    "max_running": 4,
+    "max_waiting": 0,
+    "max_kv_used_fraction": 0.005920683856502242
+   },
+   "max_in_flight": 4
+  },
+  {
+   "workload": "rag",
+   "concurrency": 0,
+   "arrival_rate_rps": 2.0,
+   "simulated": {
+    "concurrency": 0,
+    "num_requests": 128,
+    "num_ok": 128,
+    "num_errors": 0,
+    "errors": [],
+    "wall_time_s": 60.53057064066562,
+    "ttft_s": {
+     "mean": 0.23018734044446426,
+     "p50": 0.21155754073818844,
+     "p95": 0.37906851139933606,
+     "max": 0.6513687332220464
+    },
+    "itl_s": {
+     "mean": 0.010988958354016296,
+     "p50": 0.006883271037618877,
+     "p95": 0.007674904985531583,
+     "max": 0.30871517749679356
+    },
+    "tpot_s": {
+     "mean": 0.010967648418798704,
+     "p50": 0.010160187308506305,
+     "p95": 0.01930235611128176,
+     "max": 0.02594132232303095
+    },
+    "e2e_s": {
+     "mean": 0.7611772421600173,
+     "p50": 0.7208012971002551,
+     "p95": 1.2278527508871186,
+     "max": 1.570543857226756
+    },
+    "output_tokens_total": 6313,
+    "prompt_tokens_total": 163198,
+    "output_tokens_per_s": 104.29440749000312,
+    "total_tokens_per_s": 2800.419659122116,
+    "requests_per_s": 2.114633955127578,
+    "requests_chunks_ne_tokens": 0,
+    "peak_gpu_memory_bytes": null,
+    "source": "simulated",
+    "preemptions": 0,
+    "steps": 3181,
+    "max_running": 7,
+    "max_waiting": 1,
+    "max_kv_used_fraction": 0.009897001121076233
+   },
+   "max_in_flight": 7
+  },
+  {
+   "workload": "rag",
+   "concurrency": 0,
+   "arrival_rate_rps": 3.0,
+   "simulated": {
+    "concurrency": 0,
+    "num_requests": 128,
+    "num_ok": 128,
+    "num_errors": 0,
+    "errors": [],
+    "wall_time_s": 40.30568944119219,
+    "ttft_s": {
+     "mean": 0.3531146754507774,
+     "p50": 0.2509308906574388,
+     "p95": 0.7764193506671386,
+     "max": 1.0306213554751018
+    },
+    "itl_s": {
+     "mean": 0.023715030488423067,
+     "p50": 0.007947435535346159,
+     "p95": 0.17215900638667403,
+     "max": 0.3168735049725342
+    },
+    "tpot_s": {
+     "mean": 0.023544517240602972,
+     "p50": 0.018351880722444855,
+     "p95": 0.05799348604556406,
+     "max": 0.06889647571064418
+    },
+    "e2e_s": {
+     "mean": 1.4990323595984074,
+     "p50": 1.2942918852169907,
+     "p95": 3.101881549721663,
+     "max": 3.629686591603244
+    },
+    "output_tokens_total": 6313,
+    "prompt_tokens_total": 163198,
+    "output_tokens_per_s": 156.6280117652112,
+    "total_tokens_per_s": 4205.634548128103,
+    "requests_per_s": 3.1757303193326525,
+    "requests_chunks_ne_tokens": 0,
+    "peak_gpu_memory_bytes": null,
+    "source": "simulated",
+    "preemptions": 0,
+    "steps": 1808,
+    "max_running": 18,
+    "max_waiting": 2,
+    "max_kv_used_fraction": 0.025802270179372196
+   },
+   "max_in_flight": 19
+  },
+  {
+   "workload": "rag",
+   "concurrency": 0,
+   "arrival_rate_rps": 4.0,
+   "simulated": {
+    "concurrency": 0,
+    "num_requests": 128,
+    "num_ok": 128,
+    "num_errors": 0,
+    "errors": [],
+    "wall_time_s": 33.99864243277701,
+    "ttft_s": {
+     "mean": 0.4344236816475941,
+     "p50": 0.3751101144020472,
+     "p95": 0.9404325993370568,
+     "max": 1.149692699334853
+    },
+    "itl_s": {
+     "mean": 0.03782809241930338,
+     "p50": 0.00849965913187134,
+     "p95": 0.2638606327649846,
+     "max": 0.3350921966159852
+    },
+    "tpot_s": {
+     "mean": 0.03712356665674684,
+     "p50": 0.025542182234048298,
+     "p95": 0.11375979640296385,
+     "max": 0.15387320871141077
+    },
+    "e2e_s": {
+     "mean": 2.2622889286272145,
+     "p50": 1.5967976622784377,
+     "p95": 6.247881377643893,
+     "max": 6.81558906825531
+    },
+    "output_tokens_total": 6313,
+    "prompt_tokens_total": 163198,
+    "output_tokens_per_s": 185.68388465751906,
+    "total_tokens_per_s": 4985.816722981263,
+    "requests_per_s": 3.7648562072172407,
+    "requests_chunks_ne_tokens": 0,
+    "peak_gpu_memory_bytes": null,
+    "source": "simulated",
+    "preemptions": 0,
+    "steps": 1230,
+    "max_running": 35,
+    "max_waiting": 3,
+    "max_kv_used_fraction": 0.05023822869955157
+   },
+   "max_in_flight": 36
+  }
+ ]
+}

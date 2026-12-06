@@ -1,0 +1,86 @@
+{
+ "about": "Limits for `python -m inferscout.report.regression accuracy`. Each limit is the mean absolute relative error measured on 2026-12-06 rounded up to the next whole percent, plus 5 points of margin. Tighten a limit after a real improvement; loosen one only with a written reason in the commit message.",
+ "checks": [
+  {
+   "name": "analytic, fp16 (in-sample)",
+   "kind": "analytic",
+   "model": "Qwen2.5-0.5B-Instruct",
+   "fingerprint": "experiments/phase0/results/fingerprint_tesla_t4.json",
+   "summary": "experiments/phase1/results/qwen2.5-0.5b_fp16_t4/summary.jsonl",
+   "calibration_gpu": "t4",
+   "calibration_label": "fp16",
+   "max_mare": {
+    "ttft_s": 0.18,
+    "itl_p50_s": 0.22,
+    "tpot_s": 0.12,
+    "output_tokens_per_s": 0.13
+   }
+  },
+  {
+   "name": "analytic, AWQ with fp16 constants (out-of-sample)",
+   "kind": "analytic",
+   "model": "Qwen2.5-0.5B-Instruct-AWQ",
+   "fingerprint": "experiments/phase0/results/fingerprint_tesla_t4.json",
+   "summary": "experiments/phase1/results/qwen2.5-0.5b_awq_t4/summary.jsonl",
+   "calibration_gpu": "t4",
+   "calibration_label": "fp16",
+   "max_mare": {
+    "ttft_s": 0.14,
+    "itl_p50_s": 0.25,
+    "tpot_s": 0.13,
+    "output_tokens_per_s": 0.15
+   }
+  },
+  {
+   "name": "simulator, fp16 (in-sample)",
+   "kind": "simulator",
+   "model": "Qwen2.5-0.5B-Instruct",
+   "fingerprint": "experiments/phase0/results/fingerprint_tesla_t4.json",
+   "summary": "experiments/phase1/results/qwen2.5-0.5b_fp16_t4/summary.jsonl",
+   "calibration_gpu": "t4",
+   "calibration_label": "fp16",
+   "kv_capacity_tokens": 913408,
+   "max_mare": {
+    "TTFT p50": 0.16,
+    "TTFT p95": 0.16,
+    "ITL p50": 0.12,
+    "ITL p95": 0.35,
+    "out tok/s": 0.09
+   }
+  },
+  {
+   "name": "simulator, AWQ with fp16 constants (out-of-sample)",
+   "kind": "simulator",
+   "model": "Qwen2.5-0.5B-Instruct-AWQ",
+   "fingerprint": "experiments/phase0/results/fingerprint_tesla_t4.json",
+   "summary": "experiments/phase1/results/qwen2.5-0.5b_awq_t4/summary.jsonl",
+   "calibration_gpu": "t4",
+   "calibration_label": "fp16",
+   "kv_capacity_tokens": 954368,
+   "max_mare": {
+    "TTFT p50": 0.16,
+    "TTFT p95": 0.17,
+    "ITL p50": 0.14,
+    "ITL p95": 0.41,
+    "out tok/s": 0.1
+   }
+  },
+  {
+   "name": "simulator, fp16 open-loop Poisson (out-of-sample: no open-loop data used in fitting)",
+   "kind": "simulator",
+   "model": "Qwen2.5-0.5B-Instruct",
+   "fingerprint": "experiments/phase0/results/fingerprint_tesla_t4.json",
+   "summary": "experiments/phase1/results/qwen2.5-0.5b_fp16_t4_poisson/summary.jsonl",
+   "calibration_gpu": "t4",
+   "calibration_label": "fp16",
+   "kv_capacity_tokens": 913408,
+   "max_mare": {
+    "TTFT p50": 0.11,
+    "TTFT p95": 0.22,
+    "ITL p50": 0.19,
+    "ITL p95": 0.24,
+    "out tok/s": 0.06
+   }
+  }
+ ]
+}

@@ -54,7 +54,7 @@ def measure_usable_memory() -> dict:
     allocated_after_cublas = torch.cuda.memory_allocated()
     reserved_after_cublas = torch.cuda.memory_reserved()
 
-    held = []
+    held: list = []
     for chunk_mib in (256, 2):  # big chunks to go fast, then 2 MiB (the allocator's granularity) for the tail
         _grab(chunk_mib * MIB, held)
     usable = sum(t.numel() for t in held)
