@@ -16,7 +16,7 @@ Tools such as BentoML's llm-optimizer and NVIDIA's AIConfigurator already find f
 4. **Bottleneck explanation.** Every recommendation says *why* it was chosen (for example, memory-bound decode or KV-cache pressure), using evidence from the PyTorch profiler, vLLM metrics, and `nvidia-smi`.
 5. **Self-host vs. API break-even.** The request volume at which self-hosting becomes cheaper than a paid API.
 
-**Stretch goals:** realistic traffic replay (open-loop Poisson mode built, predictions committed, not yet run on a GPU) and a CI regression check with GitHub Actions (done: predictor accuracy on the real runs and benchmark reruns vs baselines are checked on every push).
+**Stretch goals:** realistic traffic replay (done: open-loop Poisson run on the T4 against predictions committed before it; 3 of 4 claims held, see [results](experiments/phase1/results/poisson_vs_predictions.md)) and a CI regression check with GitHub Actions (done: predictor accuracy on the real runs and benchmark reruns vs baselines are checked on every push).
 
 ## Quick start
 

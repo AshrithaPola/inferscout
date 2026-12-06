@@ -111,7 +111,7 @@ python -m inferscout.predictor.cli --model Qwen2.5-0.5B-Instruct-AWQ --gpu l4 -c
 
 The T4 still has no verified paid price in `pricing.yaml`, so the T4 price stays flagged as synthetic in the `recommend` output.
 
-## Run 4b: open-loop (Poisson) traffic, fp16 (free Colab T4, not yet run)
+## Run 4b: open-loop (Poisson) traffic, fp16 (free Colab T4, done 2026-12-06)
 
 Notebook: [`notebooks/phase1_poisson.ipynb`](../notebooks/phase1_poisson.ipynb). Estimated ~20 min including the vLLM install (estimate, not measured). Cost: $0.
 
@@ -127,6 +127,14 @@ Predictions on record (committed before the run): [`experiments/phase1/predictio
 | 6 | zip and download | ~1 min |
 
 **Files to commit:** `experiments/phase1/results/qwen2.5-0.5b_fp16_t4_poisson/{summary.jsonl,requests.jsonl,vllm_server.log}`.
+
+**Result (2026-12-06):** ran in ~15 minutes, 1,280 requests, 0 failed. Comparison: `experiments/phase1/results/poisson_vs_predictions.md`.
+
+## Run 4c: TTFT diagnosis (free Colab T4, not yet run)
+
+Notebook: [`notebooks/phase1_diagnose.ipynb`](../notebooks/phase1_diagnose.ipynb). About 15 minutes, $0. Splits client-measured TTFT into time inside vLLM (its own TTFT, queue and prefill histograms from `/metrics`) and time outside it, at chat 2 and 14 req/s and rag 3 req/s; then sweeps prompt length one request at a time to check whether prefill grows faster than linearly; and records which attention backend vLLM picked on the T4.
+
+**Files to commit:** everything in `experiments/phase1/results/ttft_diagnosis/` (from the downloaded zip).
 **Check:** no `FAILED` lines; the `offered` rate printed per level is close to the requested rate (a much lower one means the client could not keep up).
 
 ---
