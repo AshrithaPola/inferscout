@@ -19,6 +19,7 @@ COMMANDS = {
     "predict-plan": ("inferscout.predictor.plan", "predictions for the planned sweeps on a GPU, before the run"),
     "simulate": ("inferscout.predictor.simulator", "continuous-batching simulator: validate on a run, or predict"),
     "bench": ("inferscout.harness.run", "benchmark a running vLLM server (closed loop or Poisson)"),
+    "diagnose": ("inferscout.harness.diagnose", "TTFT split (client vs server) and prefill-length sweep"),
     "bench-predict": ("inferscout.harness.predict", "Phase 1 floors and KV-cache capacity before a run"),
     "quality": ("inferscout.quality.runner", "run the GSM8K quality eval against a server"),
     "quality-compare": ("inferscout.quality.compare", "paired comparison of two quality runs"),
