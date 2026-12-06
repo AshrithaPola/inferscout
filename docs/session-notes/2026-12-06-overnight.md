@@ -160,3 +160,12 @@ All 10 backlog tasks are done, in about 40 minutes of wall time. No GPU was used
 3. **Out-of-sample or it didn't happen.** Every headline error is on data the constants weren't fitted on: AWQ predicted from fp16, queueing predicted from single requests, and the L4 and Poisson predictions committed before their runs.
 4. **Put the model's accuracy in CI.** `inferscout regression accuracy` recomputes 18 error metrics on the real runs at every push and fails if one gets worse, so a refactor can't silently break the predictor.
 5. **Randomized tests find what example tests miss.** A sweep over small KV caches found a preemption accounting bug that no hand-written case had triggered.
+
+## Afternoon: open-loop run 4b on Colab (2026-12-06, ~13:45-14:00)
+
+Run on a free Colab T4 with `notebooks/phase1_poisson.ipynb` at `8939843`, $0. KV cache 913,408 tokens (same as before). 1,280 requests, 0 failed. Results in `experiments/phase1/results/qwen2.5-0.5b_fp16_t4_poisson/`, comparison in `experiments/phase1/results/poisson_vs_predictions.md`.
+
+- Three of the four claims on record held, and the rag predictions were close to exact (TTFT p95 at 3 req/s: 776 predicted, 786 measured; ITL p95: 172 vs 172).
+- Misses: chat TTFT p95 under-predicted at 8-14 req/s (116 vs 68 ms at 14), and chat ITL p50 at 14 req/s over-predicted by 22% (per-sequence overhead extrapolated past 32 sequences).
+- Replay validation: TTFT p50 5%, TTFT p95 16%, ITL p50 13%, ITL p95 18%, throughput 0% mean absolute error.
+- Not done yet: learning-log entry (write together), CI accuracy limits for the open-loop run, README/write-up numbers.
