@@ -62,17 +62,21 @@ class GpuMemorySampler:
 
 
 async def sweep(base_url, model, workload, concurrency_levels, num_requests=None, seed=DEFAULT_SEED,
-                timeout_s=600.0, warmup=2, out_dir: Path | None = None, label: str = "") -> list[dict]:
+                timeout_s=600.0, warmup=4, out_dir: Path | None = None, label: str = "") -> list[dict]:
     profile = PROFILES[workload]
     requests = generate_requests(profile, num_requests, seed)
-    if warmup:  # first requests pay one-time costs (CUDA graphs capture, allocator growth): not measured
-        await run_load(base_url, model, requests[:warmup], concurrency=1, timeout_s=timeout_s)
     summaries, all_failures = [], []
     for c in concurrency_levels:
+        # Warm-up, not measured: the first requests at a new prompt length / batch size pay one-time
+        # costs (CUDA graph capture, kernel selection, allocator growth). The first Colab T4 run had
+        # rag TTFT ~190 ms at c=1 vs ~50 ms at c=4 with warm-up only once per sweep at c=1, so warm up
+        # before EVERY level, at that level's concurrency, with requests of the same profile.
+        if warmup:
+            await run_load(base_url, model, requests[:warmup], concurrency=min(c, warmup), timeout_s=timeout_s)
         with GpuMemorySampler() as mem:
             run = await run_load(base_url, model, requests, c, timeout_s=timeout_s)
         s = summarize(run, mem.peak)
-        s.update(workload=workload, model=model, label=label, seed=seed,
+        s.update(workload=workload, model=model, label=label, seed=seed, warmup_requests=warmup,
                  measured_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
         summaries.append(s)
         failed = f"  FAILED {s['num_errors']}" if s["num_errors"] else ""
@@ -114,7 +118,7 @@ def main(argv=None):
     p.add_argument("--num-requests", type=int, help="default: the profile's num_requests")
     p.add_argument("--seed", type=int, default=DEFAULT_SEED)
     p.add_argument("--timeout", type=float, default=600.0, help="per request, seconds")
-    p.add_argument("--warmup", type=int, default=2)
+    p.add_argument("--warmup", type=int, default=4, help="unmeasured requests before each concurrency level")
     p.add_argument("--label", default="", help="free text stored with results, e.g. 'fp16' or 'awq'")
     p.add_argument("--out", type=Path, help="results directory (appends)")
     a = p.parse_args(argv)

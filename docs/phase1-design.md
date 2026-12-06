@@ -41,7 +41,7 @@ Caveats, recorded so they are not mistaken for findings later:
 - **Peak GPU memory mostly reflects `--gpu-memory-utilization`.** vLLM reserves its KV-cache pool at startup, so `nvidia-smi` shows roughly `utilization × total` regardless of load. Actual KV-cache use under load comes from vLLM's `/metrics` endpoint (KV-cache usage gauge). Reading `/metrics` is left for a later step.
 - **Chunks vs. tokens.** vLLM's `/v1/completions` normally sends one token per streamed event. The client also reads the server's exact token count (`stream_options.include_usage`). If the two disagree, `requests_chunks_ne_tokens` in the summary is > 0, and ITL is then per chunk, not per token.
 - **Client clock.** Times include localhost networking and JSON parsing (well under 1 ms per event). Each request opens its own connection (`Connection: close`).
-- **Warmup.** Each sweep first sends 2 unmeasured requests: the first requests pay one-time costs (CUDA graph capture, allocator growth).
+- **Warm-up.** Before **every** concurrency level, the harness sends 4 unmeasured requests (`--warmup`) from the same profile, at that level's concurrency. The first requests at a new prompt length or batch size pay one-time costs (CUDA graph capture, kernel selection, allocator growth). The first T4 run warmed up only once per sweep at concurrency 1, and its `rag` TTFT at c = 1 (~190 ms) came out higher than at c = 4 (~50 ms), which points to a cold start. Each summary row records `warmup_requests`.
 
 ## Workload profiles
 
