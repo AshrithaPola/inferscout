@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/AshrithaPola/inferscout/actions/workflows/tests.yml/badge.svg)](https://github.com/AshrithaPola/inferscout/actions/workflows/tests.yml)
 
-> **Status:** Phases 0–4 run on real measurements from a free Colab T4: hardware fingerprint, serving benchmarks, quality eval, a calibrated predictor and simulator, and the recommender. The L4 validation (Phase 5) has not run yet. **Write-up: [docs/writeup.md](docs/writeup.md).** Spend so far: $0.
+> **Status:** Phases 0–4 run on real measurements from a free Colab T4: hardware fingerprint, serving benchmarks, quality eval, a calibrated predictor and simulator, and the recommender. Phase 5 ends on the T4: the L4 validation was not run (owner's decision, 2026-12-06: every L4 option needs a card on file), and its predictions stay committed for anyone who wants to test them. **Write-up: [docs/writeup.md](docs/writeup.md).** Spend so far: $0.
 
 InferScout recommends the cheapest way to serve an open LLM that still meets your **latency, budget, and quality** limits. It then checks that recommendation against real benchmarks. It targets small GPUs (NVIDIA T4, L4) and small open models (0.5B–3B parameters, such as Qwen and Llama 3.2, including their AWQ/GPTQ versions).
 
@@ -44,7 +44,7 @@ Other commands: `predict` (roofline for any model, GPU and concurrency), `simula
 | 2 | Quality eval | Accuracy for each quantization setting | Complete on T4: GSM8K, 200 questions, fp16 vs AWQ ([design](docs/phase2-design.md)) |
 | 3 | Predictor | Roofline model built from the fingerprint, with prediction error vs. measured results | Error measured on T4: ITL within ±5% at concurrency ≤ 4 after calibrating a ~2.3 ms per-step overhead. The roofline TTFT was 3–4× too low; the calibrated TTFT model (prefill at ~25% of peak + queueing) brings TTFT error to 8–12% and throughput error to 8–9% ([design](docs/phase3-design.md), [TTFT model](experiments/phase1/results/ttft_model.md)) |
 | 4 | Recommender | Predictor pruning, successive halving, constraints, bottleneck explanations, break-even vs. API | Runs on the real T4 results and quality comparison; the T4 price is still synthetic ([design](docs/phase4-design.md)) |
-| 5 | Validation + write-up | Rented L4 run, T4 vs. L4 comparison, published write-up | T4 write-up ([docs/writeup.md](docs/writeup.md)) and HTML report done; L4 run planned, not done ([runbook](docs/phase5-runbook.md)) |
+| 5 | Validation + write-up | Rented L4 run, T4 vs. L4 comparison, published write-up | Done on the T4: write-up ([docs/writeup.md](docs/writeup.md)) and HTML report. L4 run not done by decision (2026-12-06); predictions and scripts ready ([runbook](docs/phase5-runbook.md)) |
 
 See [docs/project-plan.md](docs/project-plan.md) for the detailed plan. Phases 2–5 were built ahead of the GPU runs (approved 2026-12-05). Phases 1–4 now run on real T4 measurements. Anything still synthetic (the T4 price, all L4 numbers) is labeled as such.
 
