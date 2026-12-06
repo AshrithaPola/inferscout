@@ -185,3 +185,10 @@ Run on a free Colab T4 with `notebooks/phase1_poisson.ipynb` at `8939843`, $0. K
 - **Client vs server:** 2–4 ms of TTFT is outside vLLM, scheduler queue ~0. Chat at 14 req/s on Kaggle: TTFT p95 54.8 ms (Colab: 116.4, prediction 67.6). The miss tracks the host, most likely CPU load on the Colab VM (inference, not a controlled test).
 - **Prefill vs length:** quadratic above 512 tokens (fits within 6 ms; linear misses by 31 ms). Simulator 5–11% slow at 768–2000 tokens. Unexplained step 256 → 512 tokens (18 → 59 ms).
 - Results: `experiments/phase1/results/ttft_diagnosis.md`, raw in `ttft_diagnosis_kaggle_t4/`. Write-up (new "Why prefill is slow on the T4" section), interview guide, runbook, Poisson comparison updated.
+
+## Afternoon, part 4: free L4 attempt on Modal (2026-12-06, ~14:50-15:10)
+
+- Modal account created on polaashritha@gmail.com (Google sign-in). Without a card the Starter plan unlocks $1 of its $30 monthly credit.
+- `scripts/modal_l4.py` (reuses `runpod_l4.sh`, vLLM pinned to 0.34.0, results checkpointed to a Modal Volume every 5 min) was launched from a Kaggle CPU notebook. The image built, then Modal refused the function: "Please add a payment method to use L4 GPU functions." Nothing ran on a GPU; usage $0.01 of the free credit, $0 charged.
+- So Phase 5 cannot run on an L4 for $0 without adding a card somewhere (Modal with its free credit, or RunPod paid). Waiting on the owner's decision.
+- **Decision (16:44):** no L4 run. Phase 5 ends on the T4; README and write-up updated to say so. L4 predictions and both launch scripts stay in the repo.

@@ -1,6 +1,6 @@
 # InferScout: serving a small open LLM on a T4 under latency, cost and quality limits
 
-**Status (2026-12-06):** Phases 0–4 measured on a free Colab T4, plus an open-loop (Poisson) traffic run that tested predictions committed before it. The paid L4 validation (Phase 5) has not run yet; its predictions are committed in advance. Total spend so far: $0.
+**Status (2026-12-06):** Phases 0–4 measured on a free Colab T4, plus an open-loop (Poisson) traffic run that tested predictions committed before it. The L4 validation (Phase 5) was not run: every L4 option (RunPod, or Modal's free credit) requires a card on file, and the project stays at $0. The L4 predictions remain committed. Total spend so far: $0.
 
 InferScout answers one question: *given a latency limit, an hourly budget and a minimum quality, what is the cheapest way to serve an open model?* It measures the GPU, benchmarks real serving configurations, scores each quantization setting on a task, predicts the configurations it hasn't measured, and reports how wrong those predictions were.
 
@@ -130,7 +130,7 @@ The Phase 3 fit put prefill attention at about 2.75% of the matmul rate. Two mea
 
 ## What has not been measured yet
 
-- **The L4 (Phase 5).** A paid run on a rented L4 (estimated $1.32–$3.45 on RunPod, not yet approved) will repeat the fingerprint and the sweeps with one script (`scripts/runpod_l4.sh`). The predictor's L4 numbers are already committed ([`experiments/phase5/predictions/`](../experiments/phase5/predictions/README.md)), so the T4-to-L4 transfer error will be a real out-of-sample test. Main claims: chat barely speeds up (1.05–1.15×, because host-side overhead dominates a 0.5B model's decode step) and rag speeds up most (2.45× at c = 4 for fp16), if attention runs at the same fraction of peak as on the T4.
+- **The L4 (Phase 5), not run by decision.** Free GPU platforms offer only the T4; RunPod and Modal (even within Modal's free monthly credit) require a card for an L4, so the run was dropped on 2026-12-06 to keep the spend at $0. A run on a rented L4 (estimated $1.32–$3.45 on RunPod, or `scripts/modal_l4.py` on Modal) would repeat the fingerprint and the sweeps with one script (`scripts/runpod_l4.sh`). The predictor's L4 numbers are already committed ([`experiments/phase5/predictions/`](../experiments/phase5/predictions/README.md)), so the T4-to-L4 transfer error would be a real out-of-sample test. Main claims: chat barely speeds up (1.05–1.15×, because host-side overhead dominates a 0.5B model's decode step) and rag speeds up most (2.45× at c = 4 for fp16), if attention runs at the same fraction of peak as on the T4.
 - **Larger models.** Only the 0.5B model was measured. Configurations for 1.5B and 3B (fp16 and AWQ) exist and are predicted, not measured.
 
 ## Limitations
