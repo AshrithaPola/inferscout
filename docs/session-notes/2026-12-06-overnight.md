@@ -94,3 +94,9 @@ Branch `auto/overnight` (already existed, at the same commit as `auto/build-ahea
 **Decisions:**
 1. No new charts. The report reuses the committed PNGs, which already passed the colorblind check in session 4, and adds tables.
 2. The report is generated, then committed, so its header names the previous commit. Documented in `reports/README.md`.
+
+### 7. `docs/writeup.md` and README polish (03:09–03:15)
+
+- New [`docs/writeup.md`](../writeup.md): the project write-up. Summary of findings, setup, one section per phase with the real T4 numbers, the predictor's error at each modeling step (roofline only → + step overhead → + TTFT model → simulator, in-sample and out-of-sample), the recommendation with the synthetic-price caveat, what has not been measured yet, limitations, and how to reproduce. Every number was checked against the committed results, the learning log or the phase docs.
+- README: CI badge, new status line linking the write-up, a Quick start (install, tests, `inferscout recommend` on the real data, `html-report`), a Phase 3 error table, stretch-goal status, Phase 5 status, and an updated repository layout (`ci/`, `reports/`, `charts/`).
+- Corrected "first seconds" to "first ~15 ms" for the burst rate in the HTML report (Phase 0 summary: the burst lasts ~15 ms).

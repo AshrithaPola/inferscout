@@ -111,7 +111,7 @@ def section_fingerprint(root: Path) -> str:
     rows = [
         ["fp16 Tensor Core throughput (sustained)", f"{fp['sustained_fp16_tflops']:.1f} TFLOPS",
          f"{sp.get('fp16_tflops', 0):.1f} TFLOPS", pct(fp["sustained_fp16_tflops"], sp.get("fp16_tflops"))],
-        ["fp16 throughput (burst, first seconds)", f"{fp['burst_fp16_tflops']:.1f} TFLOPS",
+        ["fp16 throughput (burst, first ~15 ms)", f"{fp['burst_fp16_tflops']:.1f} TFLOPS",
          f"{sp.get('fp16_tflops', 0):.1f} TFLOPS", pct(fp["burst_fp16_tflops"], sp.get("fp16_tflops"))],
         ["fp32 throughput (sustained)", f"{fp['sustained_fp32_tflops']:.2f} TFLOPS", f"{sp.get('fp32_tflops', 0):.1f} TFLOPS",
          pct(fp["sustained_fp32_tflops"], sp.get("fp32_tflops"))],
