@@ -198,9 +198,29 @@ def section_recommendation(root: Path) -> str:
 
 
 def section_predictions(root: Path) -> str:
-    parts = ["<h2 id=predictions>Predictions on record (not yet measured)</h2>",
-             "<div class=prediction><strong>PREDICTION, not measured.</strong> Open-loop (Poisson) traffic on the T4, "
-             "from the simulator, committed before the run. Notebook: <code>notebooks/phase1_poisson.ipynb</code>.</div>"]
+    """Open-loop predictions committed before the run, next to the measured numbers once they exist."""
+    measured_path = root / "experiments/phase1/results/qwen2.5-0.5b_fp16_t4_poisson/summary.jsonl"
+    measured = {}
+    if measured_path.exists():
+        for line in measured_path.read_text().splitlines():
+            if line.strip():
+                r = json.loads(line)
+                measured[(r.get("workload"), r.get("arrival_rate_rps"))] = r
+    if measured:
+        parts = ["<h2 id=predictions>Predictions on record vs. measured: open-loop (Poisson) traffic</h2>",
+                 "<p>The simulator's predictions were committed before the open-loop run "
+                 "(<code>experiments/phase1/predictions/poisson_fp16_t4.md</code>); the measured values come from "
+                 "the free Colab T4 run on 2026-12-06 (<code>notebooks/phase1_poisson.ipynb</code>). Each cell shows "
+                 "predicted / measured. Discussion: <code>experiments/phase1/results/poisson_vs_predictions.md</code>.</p>"]
+    else:
+        parts = ["<h2 id=predictions>Predictions on record (not yet measured)</h2>",
+                 "<div class=prediction><strong>PREDICTION, not measured.</strong> Open-loop (Poisson) traffic on the "
+                 "T4, from the simulator, committed before the run. Notebook: "
+                 "<code>notebooks/phase1_poisson.ipynb</code>.</div>"]
+
+    def pair(pred: str, meas_row: dict | None, fmt) -> str:
+        return pred if meas_row is None else f"{pred} / {fmt(meas_row)}"
+
     for name in ("poisson_chat_fp16_t4.json", "poisson_rag_fp16_t4.json"):
         path = root / "experiments/phase1/predictions" / name
         if not path.exists():
@@ -209,14 +229,22 @@ def section_predictions(root: Path) -> str:
         rows = []
         for lv in d["levels"]:
             s = lv["simulated"]
-            rows.append([lv["workload"], f"{lv['arrival_rate_rps']:g}", _ms(s["ttft_s"]["p50"]), _ms(s["ttft_s"]["p95"]),
-                         f"{1e3 * s['itl_s']['p50']:.2f}", f"{1e3 * s['itl_s']['p95']:.2f}",
-                         f"{s['output_tokens_per_s']:,.0f}", lv["max_in_flight"]])
+            m = measured.get((lv["workload"], lv["arrival_rate_rps"]))
+            rows.append([
+                lv["workload"], f"{lv['arrival_rate_rps']:g}",
+                pair(_ms(s["ttft_s"]["p50"]), m, lambda r: _ms(r["ttft_s"]["p50"])),
+                pair(_ms(s["ttft_s"]["p95"]), m, lambda r: _ms(r["ttft_s"]["p95"])),
+                pair(f"{1e3 * s['itl_s']['p50']:.2f}", m, lambda r: f"{1e3 * r['itl_s']['p50']:.2f}"),
+                pair(f"{1e3 * s['itl_s']['p95']:.2f}", m, lambda r: f"{1e3 * r['itl_s']['p95']:.2f}"),
+                pair(f"{s['output_tokens_per_s']:,.0f}", m, lambda r: f"{r['output_tokens_per_s']:,.0f}"),
+                pair(str(lv["max_in_flight"]), m, lambda r: str(r.get("max_in_flight", "?"))),
+            ])
         parts.append(table(["Workload", "Rate (req/s)", "TTFT p50 (ms)", "TTFT p95 (ms)", "ITL p50 (ms)",
                             "ITL p95 (ms)", "Output tok/s", "Max in flight"], rows, {1, 2, 3, 4, 5, 6, 7}))
     l4 = root / "experiments/phase5/predictions"
     if l4.exists():
-        parts.append("<p>L4 predictions for the paid validation run: <code>experiments/phase5/predictions/</code>.</p>")
+        parts.append("<div class=prediction><strong>PREDICTION, not measured.</strong> L4 predictions for the paid "
+                     "validation run: <code>experiments/phase5/predictions/</code>.</div>")
     return "".join(parts)
 
 

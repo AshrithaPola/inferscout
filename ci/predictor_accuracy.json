@@ -64,6 +64,23 @@
     "ITL p95": 0.41,
     "out tok/s": 0.1
    }
+  },
+  {
+   "name": "simulator, fp16 open-loop Poisson (out-of-sample: no open-loop data used in fitting)",
+   "kind": "simulator",
+   "model": "Qwen2.5-0.5B-Instruct",
+   "fingerprint": "experiments/phase0/results/fingerprint_tesla_t4.json",
+   "summary": "experiments/phase1/results/qwen2.5-0.5b_fp16_t4_poisson/summary.jsonl",
+   "calibration_gpu": "t4",
+   "calibration_label": "fp16",
+   "kv_capacity_tokens": 913408,
+   "max_mare": {
+    "TTFT p50": 0.11,
+    "TTFT p95": 0.22,
+    "ITL p50": 0.19,
+    "ITL p95": 0.24,
+    "out tok/s": 0.06
+   }
   }
  ]
 }
