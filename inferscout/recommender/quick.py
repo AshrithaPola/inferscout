@@ -33,6 +33,25 @@ def workload_for(name: str) -> Workload:
     return Workload(name, sum(p.prompt_tokens) // 2, sum(p.output_tokens) // 2)
 
 
+def model_for_label(label: str, compare_dir: Path) -> str:
+    """Model variant name (a data/models/*.json stem) for a Phase 2 run label.
+
+    Compare files name runs by their results folder, e.g. "qwen2.5-0.5b_awq_t4"; the recommender's
+    candidates are model variants, e.g. "Qwen2.5-0.5B-Instruct-AWQ". The run's summary.json (in
+    <compare dir>/<label>/) records the served model, "Qwen/Qwen2.5-0.5B-Instruct-AWQ".
+    """
+    known = {p.stem for p in MODELS_DIR.glob("*.json")}
+    if label in known:
+        return label
+    summary = compare_dir / label / "summary.json"
+    if not summary.exists():
+        raise ValueError(f"quality label '{label}' is not a model variant and {summary} does not exist")
+    name = json.loads(summary.read_text())["model"].split("/")[-1]
+    if name not in known:
+        raise ValueError(f"quality run '{label}' served '{name}', which has no config in {MODELS_DIR}")
+    return name
+
+
 def load_quality(compare_files: list[Path]) -> tuple[dict[str, float], str]:
     """model variant -> accuracy drop in points. Baselines (fp16) have drop 0."""
     if not compare_files:
@@ -40,10 +59,26 @@ def load_quality(compare_files: list[Path]) -> tuple[dict[str, float], str]:
         return d["drop_points"], d["source"]
     drops = {}
     for f in compare_files:
-        r = json.loads(Path(f).read_text())
-        drops[r["label"]] = r["drop_points"]
-        drops.setdefault(r["baseline_label"], 0.0)
+        f = Path(f)
+        r = json.loads(f.read_text())
+        drops[model_for_label(r["label"], f.parent)] = r["drop_points"]
+        drops.setdefault(model_for_label(r["baseline_label"], f.parent), 0.0)
     return drops, "measured"
+
+
+def rejected_lines(log, drops: dict[str, float], max_drop: float) -> list[str]:
+    """One line per model variant rejected by the quality gate (the reason is the same at every concurrency)."""
+    out, seen = [], set()
+    for key, why in log.quality_dropped.items():
+        model = key.split(" | ")[0]
+        if model in seen:
+            continue
+        seen.add(model)
+        if model in drops:
+            out.append(f"  - {model}: accuracy drop {drops[model]:.1f} pts > {max_drop:g} allowed")
+        else:
+            out.append(f"  - {model}: {why}")
+    return out
 
 
 def usd_per_1k_requests(hourly: float, output_tokens_per_s: float, output_len: int) -> float:
@@ -84,8 +119,15 @@ def run(a) -> tuple[str, int]:
            + (f", >= {a.min_tokens_per_s:,.0f} output tokens/s" if a.min_tokens_per_s else ""), ""]
     if synthetic_parts:
         out += ["SYNTHETIC: " + ", ".join(synthetic_parts) + ". Not a real recommendation until these are replaced.", ""]
+    rejected = rejected_lines(log, drops, a.max_quality_drop)
     if best is None:
         out.append("No configuration meets the limits.")
+        if rejected:
+            out += ["", "Rejected by the quality gate:", *rejected]
+        failed = sum(1 for rnd in log.rounds for s in rnd["scores"].values() if s == float("inf"))
+        out += ["", f"Search: {len(cands)} candidates; {len(log.quality_dropped)} failed quality, "
+                f"{len(log.budget_dropped)} over budget, {len(log.pruned)} pruned by the predictor, "
+                f"{failed} measured results broke a latency/throughput limit."]
         return "\n".join(out), 1
 
     def describe(tag, cand, m):
@@ -106,6 +148,9 @@ def run(a) -> tuple[str, int]:
         k = others[0][1]
         model, gpu, c = k.split(" | ")
         out += describe("Runner-up (different model or GPU)", Candidate(model, gpu, int(c.removeprefix("c="))), log.measured[k])
+
+    if rejected:
+        out += ["", "Rejected by the quality gate:", *rejected]
 
     pred = predict(load_model(best.model), load_gpu(best.gpu), workload.prompt_len, workload.output_len, best.concurrency)
     out += ["", "Why (bottleneck):", *[f"  - {e}" for e in pred.explanations]]

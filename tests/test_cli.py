@@ -24,7 +24,9 @@ def test_example_command_runs_and_prints_everything(capsys):
     for part in ("SYNTHETIC: measurements", "quality drops", "T4 price", "Pick:", "Runner-up", "Why (bottleneck)",
                  "per 1k requests", "Break-even vs APIs", "gpt-5-nano", "successive-halving"):
         assert part in out, part
-    assert "GPTQ-Int4" not in out.split("Why")[0]  # synthetic drop 3.0 > 2 points: excluded
+    picked = out.split("Rejected by the quality gate")[0]
+    assert "GPTQ-Int4" not in picked  # synthetic drop 3.0 > 2 points: excluded...
+    assert "Qwen2.5-0.5B-Instruct-GPTQ-Int4: accuracy drop 3.0 pts > 2 allowed" in out  # ...and says why
 
 
 def test_l4_only_has_no_price_flag(capsys):
@@ -46,3 +48,48 @@ def test_results_files_labeled_synthetic_are_flagged(tmp_path, capsys):
     code = main(ARGS + ["--gpus", "l4", "--models", "Qwen2.5-0.5B-Instruct", "--results", f"Qwen2.5-0.5B-Instruct:l4:{f}"])
     out = capsys.readouterr().out
     assert code == 0 and "SYNTHETIC: measurements" in out and "concurrency 64" in out
+
+
+def _quality_run(tmp_path, label, model, compare=None):
+    d = tmp_path / label
+    d.mkdir()
+    (d / "summary.json").write_text(json.dumps({"model": model, "source": "synthetic"}))
+    return d
+
+
+def test_quality_compare_labels_map_to_model_variants(tmp_path):
+    # Phase 2 compare files name runs by folder ("qwen2.5-0.5b_awq_t4"), not by model variant. The
+    # first real run was silently rejected entirely because the names never matched.
+    from inferscout.recommender.quick import load_quality
+    _quality_run(tmp_path, "q05_fp16", "Qwen/Qwen2.5-0.5B-Instruct")
+    _quality_run(tmp_path, "q05_awq", "Qwen/Qwen2.5-0.5B-Instruct-AWQ")
+    f = tmp_path / "synthetic_compare.json"
+    f.write_text(json.dumps({"label": "q05_awq", "baseline_label": "q05_fp16", "drop_points": 11.0,
+                             "source": "synthetic"}))
+    drops, source = load_quality([f])
+    assert drops == {"Qwen2.5-0.5B-Instruct-AWQ": 11.0, "Qwen2.5-0.5B-Instruct": 0.0} and source == "measured"
+    g = tmp_path / "synthetic_compare_named.json"  # labels that already are variant names still work
+    g.write_text(json.dumps({"label": "Qwen2.5-0.5B-Instruct-AWQ", "baseline_label": "Qwen2.5-0.5B-Instruct",
+                             "drop_points": 1.0}))
+    assert load_quality([g])[0]["Qwen2.5-0.5B-Instruct-AWQ"] == 1.0
+    bad = tmp_path / "synthetic_compare_bad.json"
+    bad.write_text(json.dumps({"label": "missing_run", "baseline_label": "q05_fp16", "drop_points": 1.0}))
+    with pytest.raises(ValueError, match="missing_run"):
+        load_quality([bad])
+
+
+def test_quality_rejection_is_explained(tmp_path, capsys):
+    _quality_run(tmp_path, "q05_fp16", "Qwen/Qwen2.5-0.5B-Instruct")
+    _quality_run(tmp_path, "q05_awq", "Qwen/Qwen2.5-0.5B-Instruct-AWQ")
+    f = tmp_path / "synthetic_compare.json"
+    f.write_text(json.dumps({"label": "q05_awq", "baseline_label": "q05_fp16", "drop_points": 11.0}))
+    code = main(ARGS + ["--gpus", "t4", "--models", "Qwen2.5-0.5B-Instruct", "Qwen2.5-0.5B-Instruct-AWQ",
+                        "--quality-compare", str(f)])
+    out = capsys.readouterr().out
+    assert code == 0 and "Pick: Qwen2.5-0.5B-Instruct on T4" in out
+    assert "Qwen2.5-0.5B-Instruct-AWQ: accuracy drop 11.0 pts > 2 allowed" in out
+    # nothing passes: the reasons are still printed
+    assert main(ARGS[:4] + ["0.001"] + ARGS[5:] + ["--gpus", "t4", "--models", "Qwen2.5-0.5B-Instruct",
+                                                    "Qwen2.5-0.5B-Instruct-AWQ", "--quality-compare", str(f)]) == 1
+    out = capsys.readouterr().out
+    assert "No configuration meets the limits" in out and "accuracy drop 11.0 pts" in out and "pruned" in out
