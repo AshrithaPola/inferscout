@@ -105,3 +105,17 @@ Branch `auto/overnight` (already existed, at the same commit as `auto/build-ahea
 
 - New [`docs/interview-guide.md`](../interview-guide.md): a 60-second summary; the core concepts explained technically (prefill vs decode, roofline and ridge point, batching, KV cache, continuous batching, AWQ, TTFT/ITL/TPOT/p95, closed vs open loop, paired statistics); per phase what / why / result / lessons; nine likely questions with answers; a table of numbers to remember. It collects the learning log's one-liners and the earlier sessions' "For interviews" notes, updated with today's results.
 - Per the rules, it has no metaphors (CLAUDE.md asks for them when teaching in conversation; the overnight rules exclude them from docs).
+
+### 9. L4 predictions committed, plus the RunPod script (03:12–03:16)
+
+- New `inferscout/predictor/plan.py`, `inferscout predict-plan`: for every level the L4 run will execute (the same workloads, concurrency levels and request counts as the T4 runs), a roofline floor and a simulator prediction using the T4-fitted constants carried over unchanged (labeled as an assumption).
+- **Predictions on record:** `experiments/phase5/predictions/l4_spec_qwen2.5-0.5b_{fp16,awq}.json`, `l4_spec_qwen2.5-1.5b_awq.json` and a README with tables, claims and failure modes. Main claims: chat barely speeds up on the L4 (1.05–1.15×, host overhead dominates), rag speeds up most (2.45× fp16, 2.78× AWQ at c = 4) if attention runs at the same fraction of peak. A test fails if the code's output for these files changes.
+- New `scripts/runpod_l4.sh`: checks the GPU, installs, fingerprints, writes **fingerprint-based** predictions before any sweep, runs fp16 + AWQ (+ optional 1.5B AWQ before 150 min), stops starting sweeps after 240 min, zips, prints the cost so far. A failed bench logs a warning instead of aborting the paid session. The pod is stopped only with `AUTO_STOP=1`; `runpodctl stop pod` is RunPod's documented command but **unverified here**. `DRY_RUN=1` prints every command; CI tests the dry run (order of steps, flags, cutoffs, allowed commands).
+- `docs/gpu-runbook.md` and `docs/phase5-runbook.md` point to the script and the predictions.
+- 9 new tests (`tests/test_runpod_script.py`), 236 total pass. ruff and mypy clean.
+
+**Not done, on purpose:** nothing was rented and no RunPod account or API was touched. The L4 run still needs your explicit OK for about $1.32–$3.45.
+
+**Decisions:**
+1. The committed predictions use the L4 **spec sheet**, because there is no L4 fingerprint. They are probably optimistic (the T4 sustained 32% of its spec), so the script records fingerprint-based predictions on the pod as well, before the sweeps. The two together separate spec-sheet error from model error.
+2. AWQ models carry over the T4 AWQ constants and fp16 the fp16 ones, the best available for each. (The out-of-sample tests earlier used fp16 constants for AWQ, to test transfer between models.)
