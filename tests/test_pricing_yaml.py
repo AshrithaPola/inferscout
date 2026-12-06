@@ -2,8 +2,14 @@ import pytest
 
 yaml = pytest.importorskip("yaml")
 
-from inferscout.recommender.pricing import (PRICING_YAML, break_even, load_pricing_yaml, prices_from_yaml,  # noqa: E402
-                                            verified_apis, verified_gpu_offers)
+from inferscout.recommender.pricing import (  # noqa: E402
+    PRICING_YAML,
+    break_even,
+    load_pricing_yaml,
+    prices_from_yaml,
+    verified_apis,
+    verified_gpu_offers,
+)
 
 ALLOWED = {"verified", "not offered", "unverified - check before use"}
 

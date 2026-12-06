@@ -19,7 +19,7 @@ from inferscout.predictor.gpu import load_gpu
 from inferscout.predictor.model import MODELS_DIR, load_model
 from inferscout.predictor.roofline import predict
 from inferscout.recommender.evaluators import ResultsEvaluator, SyntheticEvaluator
-from inferscout.recommender.pricing import (break_even, load_pricing_yaml, prices_from_yaml, verified_apis)
+from inferscout.recommender.pricing import break_even, load_pricing_yaml, prices_from_yaml, verified_apis
 from inferscout.recommender.search import Candidate, Constraints, Workload, search
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -100,7 +100,8 @@ def run(a) -> tuple[str, int]:
         for spec in a.results:
             model, gpu, path = spec.split(":", 2)
             files[(model, gpu)] = Path(path)
-        evaluator, meas_source = ResultsEvaluator.from_files(files, workload.name), "measured"
+        evaluator: ResultsEvaluator | SyntheticEvaluator = ResultsEvaluator.from_files(files, workload.name)
+        meas_source = "measured"
     else:
         evaluator, meas_source = SyntheticEvaluator(), "synthetic"
     cands = [Candidate(m, g, c) for m in models for g in a.gpus for c in CONCURRENCY]
@@ -120,7 +121,7 @@ def run(a) -> tuple[str, int]:
     if synthetic_parts:
         out += ["SYNTHETIC: " + ", ".join(synthetic_parts) + ". Not a real recommendation until these are replaced.", ""]
     rejected = rejected_lines(log, drops, a.max_quality_drop)
-    if best is None:
+    if best is None or metrics is None:
         out.append("No configuration meets the limits.")
         if rejected:
             out += ["", "Rejected by the quality gate:", *rejected]

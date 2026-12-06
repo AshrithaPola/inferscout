@@ -10,7 +10,7 @@ Writes DIR/items.jsonl (one line per question) and DIR/summary.json.
 import argparse
 import asyncio
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from inferscout.harness.client import run_load
@@ -71,7 +71,7 @@ def main(argv=None):
     items = load_items(a.data, a.limit)
     rows = asyncio.run(run_eval(a.base_url, a.model, items, a.concurrency, a.max_tokens))
     s = summarize_items(rows, model=a.model, label=a.label, data=str(a.data), prompt_template=PROMPT_TEMPLATE,
-                        max_tokens=a.max_tokens, measured_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+                        max_tokens=a.max_tokens, measured_at=datetime.now(UTC).isoformat(timespec="seconds"))
     a.out.mkdir(parents=True, exist_ok=True)
     with open(a.out / "items.jsonl", "w") as f:
         for r in rows:

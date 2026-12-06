@@ -111,6 +111,34 @@ python -m inferscout.predictor.cli --model Qwen2.5-0.5B-Instruct-AWQ --gpu l4 -c
 
 The T4 still has no verified paid price in `pricing.yaml`, so the T4 price stays flagged as synthetic in the `recommend` output.
 
+## Run 4b: open-loop (Poisson) traffic, fp16 (free Colab T4, done 2026-12-06)
+
+Notebook: [`notebooks/phase1_poisson.ipynb`](../notebooks/phase1_poisson.ipynb). Estimated ~20 min including the vLLM install (estimate, not measured). Cost: $0.
+
+Predictions on record (committed before the run): [`experiments/phase1/predictions/poisson_fp16_t4.md`](../experiments/phase1/predictions/poisson_fp16_t4.md). Read them and write your own prediction in the learning log first.
+
+| Step | What | Est. time |
+|---|---|---|
+| 1 | clone, checkout, print the predictions | ~1 min |
+| 2 | `pip install vllm` + tests | ~5 min |
+| 3 | start vLLM (same flags as runs 2–3) | ~2 min |
+| 4 | chat at 2, 8, 14 req/s (256 requests each); rag at 1, 2, 3, 4 req/s (128 each) | ~8 min |
+| 5 | simulator validation on the recorded send times | <1 min |
+| 6 | zip and download | ~1 min |
+
+**Files to commit:** `experiments/phase1/results/qwen2.5-0.5b_fp16_t4_poisson/{summary.jsonl,requests.jsonl,vllm_server.log}`.
+
+**Result (2026-12-06):** ran in ~15 minutes, 1,280 requests, 0 failed. Comparison: `experiments/phase1/results/poisson_vs_predictions.md`.
+
+## Run 4c: TTFT diagnosis (free T4; done 2026-12-06 on Kaggle)
+
+Notebook: [`notebooks/phase1_diagnose.ipynb`](../notebooks/phase1_diagnose.ipynb). About 15 minutes, $0. Splits client-measured TTFT into time inside vLLM (its own TTFT, queue and prefill histograms from `/metrics`) and time outside it, at chat 2 and 14 req/s and rag 3 req/s; then sweeps prompt length one request at a time to check whether prefill grows faster than linearly; and records which attention backend vLLM picked on the T4.
+
+**Files to commit:** everything in `experiments/phase1/results/ttft_diagnosis/` (from the downloaded zip).
+
+**Result (2026-12-06):** run on Kaggle (Colab quota used up), committed as `experiments/phase1/results/ttft_diagnosis_kaggle_t4/`; findings in `experiments/phase1/results/ttft_diagnosis.md`. On Kaggle: enable GPU T4 and Internet in Session options; the zip lands in `/kaggle/working/inferscout/` (download it from the Output panel), and stop the session afterwards to save quota.
+**Check:** no `FAILED` lines; the `offered` rate printed per level is close to the requested rate (a much lower one means the client could not keep up).
+
 ---
 
 ## Run 5: L4 validation (PAID, needs your explicit OK)
@@ -126,7 +154,11 @@ The T4 still has no verified paid price in `pricing.yaml`, so the T4 price stays
 - RunPod bills per second and has no spot instances (from its pricing page). **Stop and terminate the pod as soon as the files are downloaded.** An idle pod still bills.
 - Log the session in the README budget tracker: date / provider / GPU / hours / cost.
 
-**Plan (~2.5 h of work + slack, 5 h hard cap):**
+**One script does all of it:** [`scripts/runpod_l4.sh`](../scripts/runpod_l4.sh). From a terminal on the pod: `git clone https://github.com/AshrithaPola/inferscout.git && cd inferscout && bash scripts/runpod_l4.sh 2>&1 | tee l4_run.log`. It checks the GPU is an L4, installs, fingerprints, writes fingerprint-based predictions **before** any sweep, runs the fp16 and AWQ sweeps (plus the optional 1.5B AWQ sweep if under 150 min), zips the results and prints the cost so far. No new sweep starts after 240 min. It never stops the pod unless you set `AUTO_STOP=1`. `DRY_RUN=1 bash scripts/runpod_l4.sh` prints every command without running anything (CI runs this).
+
+Predictions made from the L4 spec sheet are already committed: [`experiments/phase5/predictions/`](../experiments/phase5/predictions/README.md).
+
+**The same plan, step by step (~2.5 h of work + slack, 5 h hard cap):**
 
 | Step | Time | Commands |
 |---|---|---|
@@ -142,3 +174,7 @@ Use fp16 on the L4 as well (no bf16), so the T4 and L4 results compare the same 
 **Files to commit:** `experiments/phase0/results/{device_info,bandwidth,matmul,memory,fingerprint}_nvidia_l4.json` (whichever the scripts write), `experiments/phase1/results/qwen2.5-0.5b_{fp16,awq}_l4/{summary,requests}.jsonl`.
 
 **After run 5 (free):** follow the "After the run" section of [`docs/phase5-runbook.md`](phase5-runbook.md): prediction error with `--gpu l4-spec` vs `--gpu l4` (fingerprinted), the recommender over T4 + L4 results, charts, and `python -m inferscout.report.writeup`.
+
+## Run 5 (free-credit option): L4 on Modal
+
+Same steps as the RunPod script, run inside a Modal container with one L4: [`scripts/modal_l4.py`](../scripts/modal_l4.py), launched from [`notebooks/phase5_modal_launch.ipynb`](../notebooks/phase5_modal_launch.ipynb) on any CPU runtime. Modal lists the L4 at $0.000206/s (about $0.74/h, checked 2026-12-06); the Starter plan includes $30/month of free credit, so the run (capped at 150 min) should cost about $2 of credit and $0 out of pocket, provided the account has no card attached or stays inside the credit. vLLM is pinned to 0.34.0, the T4 version. Results land in the Modal Volume `inferscout-results/<run-id>/`.

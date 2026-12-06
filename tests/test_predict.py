@@ -2,9 +2,19 @@ import json
 
 import pytest
 
-from inferscout.harness.predict import (DEFAULT_FINGERPRINT, MIB, PROVISIONAL_OVERHEAD_BYTES, QWEN2_5_0_5B,
-                                        ModelConfig, itl_floor_s, kv_bytes_per_token, kv_cache_tokens,
-                                        predictions_markdown, ttft_floor_s, weight_bytes)
+from inferscout.harness.predict import (
+    DEFAULT_FINGERPRINT,
+    MIB,
+    PROVISIONAL_OVERHEAD_BYTES,
+    QWEN2_5_0_5B,
+    ModelConfig,
+    itl_floor_s,
+    kv_bytes_per_token,
+    kv_cache_tokens,
+    predictions_markdown,
+    ttft_floor_s,
+    weight_bytes,
+)
 
 GIB = 2**30
 # Round numbers so every expected value can be checked by hand.

@@ -85,3 +85,9 @@ def summarize(run: RunResult, peak_gpu_memory_bytes: int | None = None) -> dict:
         "requests_chunks_ne_tokens": chunk_mismatch,
         "peak_gpu_memory_bytes": peak_gpu_memory_bytes,
     }
+
+
+def is_closed_loop(row: dict) -> bool:
+    """True for a closed-loop summary row (fixed concurrency). Open-loop (Poisson) rows have
+    "traffic": "poisson" and concurrency 0; tools that index results by concurrency skip them."""
+    return row.get("traffic", "closed") == "closed" and (row.get("concurrency") or 0) >= 1

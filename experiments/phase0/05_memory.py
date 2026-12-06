@@ -18,7 +18,6 @@ import torch
 
 from inferscout.fingerprint import update_fingerprint
 from inferscout.fingerprint.memory import check_usable_memory, measure_usable_memory
-
 from inferscout.fingerprint.specs import lookup
 
 GIB = 2**30
