@@ -25,10 +25,19 @@ def test_fingerprint_table_real_t4():
 
 
 def test_fingerprint_table_two_gpus_and_missing_values():
-    t = fingerprint_table([FP_T4, FP_L4_SYNTH])
+    # Independent of what the committed T4 fingerprint contains: drop usable memory explicitly so the
+    # "missing value" case is always tested (the step 5 rerun fills it in the real file).
+    t4_without_usable = {k: v for k, v in FP_T4.items() if k != "usable_memory_bytes"}
+    t = fingerprint_table([t4_without_usable, FP_L4_SYNTH])
     assert "| 60.50 | 121.00 | 50% |" in t  # synthetic L4 vs L4 spec
-    assert "| Usable by tensors, GiB | - |" in t  # not in either fingerprint yet
+    assert "| Usable by tensors, GiB | - |" in t  # in neither fingerprint
     assert fingerprint_table([]) == "Not measured yet."
+
+
+def test_fingerprint_table_shows_usable_memory_when_present():
+    fp = {**FP_T4, "usable_memory_bytes": int(14.42 * 2**30)}  # the step 5 rerun value
+    t = fingerprint_table([fp])
+    assert "| Usable by tensors, GiB | 14.42 | 16.00 | 90% |" in t
 
 
 def test_serving_comparison_by_hand():
