@@ -114,3 +114,18 @@ def with_fresh_prompts(requests: list[Request], salt: str) -> list[Request]:
 def max_model_len_needed(profile: WorkloadProfile) -> int:
     """Longest prompt + output the profile can produce: the server's max_model_len must be at least this."""
     return profile.prompt_tokens[1] + profile.output_tokens[1]
+
+
+def poisson_arrivals(n: int, rate_rps: float, seed: int = DEFAULT_SEED) -> list[float]:
+    """Send times (seconds from the start of a level) for open-loop Poisson traffic: gaps between
+    requests are independent and exponential with mean 1 / rate_rps. Deterministic in (n, rate,
+    seed), so the simulator can predict the exact schedule the harness will send. The first request
+    goes at t = 0."""
+    if rate_rps <= 0:
+        raise ValueError("rate_rps must be > 0")
+    rng = random.Random(f"poisson:{seed}:{float(rate_rps)}")  # float(): 2 and 2.0 give the same schedule
+    t, out = 0.0, []
+    for i in range(n):
+        out.append(t)
+        t += rng.expovariate(rate_rps)
+    return out

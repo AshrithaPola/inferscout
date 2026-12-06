@@ -39,3 +39,17 @@ Branch `auto/overnight` (already existed, at the same commit as `auto/build-ahea
 2. The split fit pins matmul at exactly the sustained rate. A free 3-term fit gave 1.09× (fp16) / 1.22× (AWQ), which is within the burst rate, with the same residual. Two prompt-length groups can't separate the matmul rate from the fixed part, so I pinned it to the measured number rather than report a faster-than-sustained rate.
 3. The TTFT fit's fixed part (~20 ms) is modeled as client-side latency (not GPU time). That matched the burst p95; it is a modeling choice checked against data, not a measurement of where the 20 ms goes.
 4. "Attention is slow on the T4 because of the Triton backend" is a hypothesis, labeled as such everywhere. A profiler trace of one long prefill on the next free Colab run would test it.
+
+### 3. Poisson open-loop traffic, Colab notebook, predictions on record (02:55–03:01)
+
+- `poisson_arrivals(n, rate, seed)` in `workloads.py` (deterministic; int and float rates give the same schedule). `run_open_loop()` and `max_in_flight()` in `client.py`. `python -m inferscout.harness.run ... --arrival-rate 2 8 14` runs one open-loop level per rate, with fresh prompts and a warm-up per level. Rows carry `traffic: "poisson"`, `arrival_rate_rps`, `offered_rps`, `max_in_flight`, `concurrency: 0`.
+- New `is_closed_loop()` helper; the error report, `ResultsEvaluator`, the write-up comparison and the charts skip open-loop rows, so mixing them into a results file can't break those tools.
+- Simulator: replays open-loop levels using each request's recorded send time; new prediction mode (`--workload ... --arrival-rate ... --json`) simulates the exact schedule the harness will send.
+- **Predictions on record:** `experiments/phase1/predictions/poisson_fp16_t4.md` (+ two JSON files), committed before any open-loop run. A test fails if the simulator's output for those levels changes. Main claims: chat does not queue up to 14 req/s, it slows down (ITL p50 6.8 → 15.8 ms with ~60 in flight); rag has a TTFT knee between 2 and 3 req/s (p95 379 → 776 ms) and its ITL p95 jumps to ~170 ms once prefills overlap.
+- Notebook `notebooks/phase1_poisson.ipynb` (not run) and runbook entry "Run 4b" in `docs/gpu-runbook.md`, about 20 min, $0.
+- 9 new tests (`tests/test_open_loop.py`), 206 total pass.
+
+**Decisions:**
+1. Levels: chat 2/8/14 req/s × 256 requests, rag 1/2/3/4 req/s × 128, chosen from simulator sweeps to bracket the predicted knee (rag) and the predicted slowdown range (chat), and to keep the GPU part near 8 minutes.
+2. The notebook checks out `auto/overnight`, because the code only exists there until the PR is merged.
+3. Open-loop requests are sent from one asyncio loop. If the client falls behind, the recorded `start` times show it (the simulator replays the recorded times, not the planned ones).

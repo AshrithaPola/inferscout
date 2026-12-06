@@ -78,6 +78,15 @@ For each (model, quantization, workload), run every concurrency level in the pro
 - As concurrency rises, the weights read per decode step are shared across the batch, so output tokens/s should rise roughly linearly while ITL stays nearly flat.
 - Throughput should flatten when the batch becomes compute-bound (ridge ≈ 85 FLOPs/byte sustained ⇒ batch ≈ 85 in theory), or when the KV-cache pool fills and vLLM starts queueing requests (TTFT p95 jumps). For the 0.5B model the KV pool is far larger than this sweep needs (see Predictions), so any flattening in the first run comes from compute or overhead, not KV pressure.
 
+## Open-loop (Poisson) traffic
+
+`--arrival-rate R1 R2 ...` replaces the concurrency sweep with open-loop levels: request i is sent at a fixed time from `poisson_arrivals(n, rate, seed)` (exponential gaps with mean 1 / rate), whether or not earlier requests have finished. This is how independent users behave, and it shows queueing that closed loop hides: in closed loop a slow server slows its own clients down, so the load drops exactly when the server struggles.
+
+- Each level gets fresh prompts and a closed-loop warm-up, like the concurrency sweep.
+- Summary rows carry `"traffic": "poisson"`, `arrival_rate_rps`, `offered_rps` (what the schedule actually offered) and `max_in_flight`; `concurrency` is 0. Tools that index results by concurrency (error report, recommender, charts, write-up) skip these rows via `is_closed_loop()`.
+- The schedule is deterministic in (n, rate, seed), so the simulator predicts the exact send times the harness will use: `python -m inferscout.predictor.simulator --workload chat --arrival-rate 2 8 14 ...`.
+- Predictions on record before the first open-loop run: [experiments/phase1/predictions/poisson_fp16_t4.md](../experiments/phase1/predictions/poisson_fp16_t4.md). Notebook: [notebooks/phase1_poisson.ipynb](../notebooks/phase1_poisson.ipynb).
+
 ## Results schema
 
 `python -m inferscout.harness.run ... --out DIR` appends to two files:
