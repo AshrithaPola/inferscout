@@ -8,8 +8,12 @@ Cost: L4 is listed at $0.000206/s (about $0.74/h, modal.com/pricing, checked 202
 small CPU/memory charge. With HARD_CAP_MIN=150 the GPU part is capped near 2.5 h, about $2,
 inside the Starter plan's $30/month free credit. Don't run it without the owner's OK.
 
-Free-credit sizing: without a card, Modal's Starter plan unlocks $1 of the $30 (checked
-2026-12-06), about 1.3 L4-hours. The T4 sweeps measured only 2-3 min of traffic per variant; with
+NEEDS A CARD ON FILE: on 2026-12-06 Modal refused the L4 for an account without a payment method
+("Please add a payment method to use L4 GPU functions"), even with free credit left. With a card,
+the Starter plan's $30/month credit covers this run; without one, only $1 of credit is unlocked and
+L4 functions are blocked.
+
+Sizing: The T4 sweeps measured only 2-3 min of traffic per variant; with
 server start-ups, model downloads and the fingerprint the whole run should take roughly 30 min
 (estimate), so it fits:
     modal run --detach scripts/modal_l4.py --ref auto/overnight --hard-cap-min 50 --optional-cutoff-min 30
