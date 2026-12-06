@@ -24,6 +24,7 @@ COMMANDS = {
     "search": ("inferscout.recommender.recommend", "full successive-halving search from a spec file"),
     "regression": ("inferscout.report.regression", "CI checks: predictor accuracy, benchmark baselines"),
     "writeup": ("inferscout.report.writeup", "T4 vs L4 write-up draft from results"),
+    "html-report": ("inferscout.report.html", "static HTML report of all results (reports/index.html)"),
 }
 
 
