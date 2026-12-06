@@ -17,9 +17,11 @@ This is the project's only planned paid step. CLAUDE.md caps the whole project a
 1. PRs merged; T4 Phase 0 complete, including the step 5 rerun; Phase 1, 2 and 4 work on T4 data.
 2. Quality (Phase 2) runs on the free T4, not the L4. The same model weights give essentially the same answers on either GPU, so paying to rerun GSM8K on the L4 adds little.
 3. Decide which model variants to benchmark on the L4: the T4 recommendation plus the top 2–3 alternatives from its search log.
-4. Write predictions for the L4 **from the L4 spec** (`--gpu l4` uses spec values until an L4 fingerprint exists), e.g. `python -m inferscout.predictor.cli --model Qwen2.5-0.5B-Instruct-AWQ --gpu l4 --prompt 160 --output 192 -c 1 4 16 64`. Save the output in the learning log. These predictions, made before the run, are what Phase 5 validates.
+4. Write predictions for the L4 **from the L4 spec** (`--gpu l4` uses spec values until an L4 fingerprint exists). **Done 2026-12-06:** `inferscout predict-plan` output for every planned level is committed in [`experiments/phase5/predictions/`](../experiments/phase5/predictions/README.md) (roofline floor + simulator with T4 constants). `scripts/runpod_l4.sh` adds fingerprint-based predictions on the pod before the first sweep. Copy the "Claims to check" into the learning log as your prediction.
 
 ## On the L4 (~2.5 h)
+
+All of the steps below are automated in [`scripts/runpod_l4.sh`](../scripts/runpod_l4.sh) (see [gpu-runbook.md](gpu-runbook.md), Run 5). The table shows what it does.
 
 | Step | Time | Commands | Output |
 |---|---|---|---|

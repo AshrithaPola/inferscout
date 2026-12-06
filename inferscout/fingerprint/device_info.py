@@ -1,7 +1,7 @@
 """Identify the GPU PyTorch sees: the first piece of the hardware fingerprint."""
 
 import subprocess
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import torch
 
@@ -32,7 +32,7 @@ def get_device_info(device: int = 0) -> dict:
         "total_memory_bytes": total,
         "free_memory_bytes": free,
         "free_memory_note": "point-in-time snapshot; shared with every process on the GPU",
-        "measured_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "measured_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "cuda_version": torch.version.cuda,
         "torch_version": torch.__version__,
         "compute_capability": capability,

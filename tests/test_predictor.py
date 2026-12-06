@@ -8,8 +8,14 @@ from inferscout.predictor.error import error_table, mean_abs_rel_error, to_markd
 from inferscout.predictor.error import main as error_main
 from inferscout.predictor.gpu import GPU, SPEC_L4, load_gpu
 from inferscout.predictor.model import ModelArch, available_models, load_model
-from inferscout.predictor.roofline import (calibrate_step_overhead, compute_bound_batch, decode_step,
-                                           kv_capacity_tokens, predict, prefill)
+from inferscout.predictor.roofline import (
+    calibrate_step_overhead,
+    compute_bound_batch,
+    decode_step,
+    kv_capacity_tokens,
+    predict,
+    prefill,
+)
 
 # ---------- parameter counts match the published safetensors metadata ----------
 

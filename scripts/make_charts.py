@@ -29,6 +29,7 @@ import matplotlib.ticker  # noqa: E402
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
+from inferscout.harness.metrics import is_closed_loop  # noqa: E402
 from inferscout.predictor.gpu import load_gpu  # noqa: E402
 from inferscout.predictor.model import load_model  # noqa: E402
 from inferscout.predictor.roofline import predict  # noqa: E402
@@ -191,7 +192,8 @@ def series_from_summaries(specs: list[str], workload: str) -> tuple[dict, bool]:
     for spec in specs:
         name, _, path = spec.partition("=")
         rows = [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
-        rows = sorted((r for r in rows if r.get("workload") == workload and r.get("num_ok")), key=lambda r: r["concurrency"])
+        rows = sorted((r for r in rows if r.get("workload") == workload and r.get("num_ok") and is_closed_loop(r)),
+                      key=lambda r: r["concurrency"])
         synthetic |= any(r.get("source") == "synthetic" for r in rows)
         series[name] = [{"concurrency": r["concurrency"], "ttft_p95_ms": 1e3 * r["ttft_s"]["p95"],
                          "itl_p95_ms": 1e3 * r["itl_s"]["p95"], "itl_p50_ms": 1e3 * r["itl_s"]["p50"],

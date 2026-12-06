@@ -11,7 +11,8 @@ Serving model (closed loop, C concurrent requests, prompt p tokens, output n tok
   shared by the batch, KV cache is read for every request's context (average p + n/2).
 - one "round" (every request goes from prompt to last token once) =
   C x prefill + (n - 1) x decode_step. Throughput = C x n / round.
-- TTFT = prefill (+ half a decode step of waiting if other requests are running).
+- TTFT = prefill (+ half a decode step of waiting if other requests are running). With a
+  prefill_calibration, TTFT uses the calibrated prefill and queueing model in ttft.py instead.
 - TPOT = ((n - 1) x decode_step + (C - 1) x prefill) / (n - 1): the request's own decode steps
   plus the other requests' prefills that run in between.
 Not modeled: queueing beyond KV capacity (only flagged), chunked-prefill scheduling details,
@@ -22,6 +23,7 @@ from dataclasses import asdict, dataclass, field
 
 from inferscout.predictor.gpu import GPU
 from inferscout.predictor.model import ModelArch
+from inferscout.predictor.ttft import PrefillCalibration, calibrated_compute_memory_s, queued_ttft_s
 
 MB = 1e6
 
@@ -132,7 +134,12 @@ class Prediction:
 
 def predict(m: ModelArch, gpu: GPU, prompt_len: int, output_len: int, concurrency: int,
             step_overhead_s: float = 0.0, gpu_memory_utilization: float = 0.9,
-            dequant_overhead: float | None = None) -> Prediction:
+            dequant_overhead: float | None = None,
+            prefill_calibration: PrefillCalibration | None = None) -> Prediction:
+    """Roofline prediction. Without `prefill_calibration` every latency is a floor and every
+    throughput a ceiling (safe for pruning). With it, prefill uses the measured fixed cost and
+    efficiency, and TTFT adds the expected wait behind running requests (see ttft.py): an expected
+    value, not a floor."""
     if output_len < 1 or concurrency < 1 or prompt_len < 1:
         raise ValueError("prompt_len, output_len and concurrency must be >= 1")
     cap = kv_capacity_tokens(m, gpu, gpu_memory_utilization)
@@ -143,11 +150,17 @@ def predict(m: ModelArch, gpu: GPU, prompt_len: int, output_len: int, concurrenc
         raise ValueError(f"{m.name} on {gpu.name}: one request ({per_req} tokens) does not fit the KV cache ({cap} tokens)")
 
     pf = prefill(m, gpu, prompt_len, step_overhead_s, dequant_overhead)
+    if prefill_calibration is not None:
+        comp, mem = calibrated_compute_memory_s(m, gpu, prompt_len, prefill_calibration, dequant_overhead)
+        pf = Step(pf.flops, pf.bytes, comp, mem, prefill_calibration.fixed_s)
     avg_ctx = prompt_len + output_len / 2
     ds = decode_step(m, gpu, c_eff, avg_ctx, step_overhead_s, dequant_overhead)
     n1 = output_len - 1
     round_s = c_eff * pf.time_s + n1 * ds.time_s
-    ttft = pf.time_s + (0.5 * ds.time_s if c_eff > 1 else 0.0)
+    if prefill_calibration is not None:
+        ttft = queued_ttft_s(c_eff, pf.time_s, ds.time_s, output_len)
+    else:
+        ttft = pf.time_s + (0.5 * ds.time_s if c_eff > 1 else 0.0)
     tpot = (n1 * ds.time_s + (c_eff - 1) * pf.time_s) / n1 if n1 else 0.0
     if c_eff < concurrency:  # extra requests wait for a free slot: roughly one round per batch ahead
         ttft += round_s * (concurrency - c_eff) / concurrency

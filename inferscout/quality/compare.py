@@ -34,7 +34,7 @@ def compare(baseline: dict[str, dict], candidate: dict[str, dict], max_drop_poin
     drop_ci = [-100 * hi, -100 * lo]  # drop = -(diff)
     if n == 0:
         verdict = "no data"
-    elif drop <= max_drop_points:
+    elif drop is not None and drop <= max_drop_points:
         verdict = "pass" if drop_ci[1] <= max_drop_points else "pass (inconclusive)"
     else:
         verdict = "fail" if drop_ci[0] > max_drop_points else "fail (inconclusive)"

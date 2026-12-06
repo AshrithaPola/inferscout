@@ -16,6 +16,7 @@ import json
 from pathlib import Path
 
 from inferscout.fingerprint.specs import lookup
+from inferscout.harness.metrics import is_closed_loop
 
 GIB = 2**30
 
@@ -64,8 +65,8 @@ def fingerprint_table(fps: list[dict]) -> str:
 def serving_comparison(a_name: str, a_rows: list[dict], b_name: str, b_rows: list[dict],
                        prices: dict[str, float] | None = None) -> str:
     """Rows matched on (workload, concurrency). Ratio = b / a (e.g. L4 / T4)."""
-    a = {(r["workload"], r["concurrency"]): r for r in a_rows if r.get("num_ok")}
-    b = {(r["workload"], r["concurrency"]): r for r in b_rows if r.get("num_ok")}
+    a = {(r["workload"], r["concurrency"]): r for r in a_rows if r.get("num_ok") and is_closed_loop(r)}
+    b = {(r["workload"], r["concurrency"]): r for r in b_rows if r.get("num_ok") and is_closed_loop(r)}
     keys = sorted(a.keys() & b.keys())
     if not keys:
         return "Not measured yet (no matching workload/concurrency rows on both GPUs)."

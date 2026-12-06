@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 
 from inferscout.harness.client import run_load
-from inferscout.harness.metrics import summarize
+from inferscout.harness.metrics import is_closed_loop, summarize
 from inferscout.harness.workloads import Request
 from inferscout.predictor.gpu import load_gpu
 from inferscout.predictor.model import load_model
@@ -53,7 +53,7 @@ class ResultsEvaluator:
             for line in Path(path).read_text().splitlines():
                 if line.strip():
                     r = json.loads(line)
-                    if r.get("workload") == workload and r.get("num_ok"):
+                    if r.get("workload") == workload and r.get("num_ok") and is_closed_loop(r):
                         rows[(model, gpu, r["concurrency"])] = r
         return cls(rows)
 

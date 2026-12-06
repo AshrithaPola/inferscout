@@ -116,11 +116,15 @@ def predictions_markdown(m: ModelConfig, fp: dict, gpu_memory_utilization: float
         f"2 × {m.num_layers} layers × {m.num_kv_heads} KV heads × {m.head_dim} head dim × {m.dtype_bytes} B |",
         f"| vLLM memory budget at `--gpu-memory-utilization {gpu_memory_utilization}` | {kv['budget_bytes'] / GIB:.2f} GiB | "
         f"{gpu_memory_utilization} × {fp['total_memory_bytes'] / GIB:.2f} GiB total |",
-        f"| KV-cache pool (upper bound) | {kv['kv_cache_bytes'] / GIB:.2f} GiB | budget − weights − {kv['overhead_bytes'] / MIB:.0f} MiB context/cuBLAS; activations not subtracted |",
-        f"| KV-cache capacity (upper bound) | {kv['kv_cache_tokens']:,} tokens ≈ {kv['kv_cache_tokens'] // 1600:,} max-length rag requests (1600 tokens) | pool / KV bytes per token |",
-        f"| ITL floor, concurrency 1 | {1000 * itl:.2f} ms (≤ {1 / itl:,.0f} tokens/s per user) | weights / {fp['memory_bandwidth_gbps']} GB/s |",
+        f"| KV-cache pool (upper bound) | {kv['kv_cache_bytes'] / GIB:.2f} GiB | "
+        f"budget − weights − {kv['overhead_bytes'] / MIB:.0f} MiB context/cuBLAS; activations not subtracted |",
+        f"| KV-cache capacity (upper bound) | {kv['kv_cache_tokens']:,} tokens ≈ "
+        f"{kv['kv_cache_tokens'] // 1600:,} max-length rag requests (1600 tokens) | pool / KV bytes per token |",
+        f"| ITL floor, concurrency 1 | {1000 * itl:.2f} ms (≤ {1 / itl:,.0f} tokens/s per user) | "
+        f"weights / {fp['memory_bandwidth_gbps']} GB/s |",
         "",
-        "TTFT floor at concurrency 1 (prefill only, no queueing): (2 × transformer-layer params × prompt tokens + 2 × embedding params for the last token) / FLOP/s.",
+        "TTFT floor at concurrency 1 (prefill only, no queueing): (2 × transformer-layer params × prompt tokens "
+        "+ 2 × embedding params for the last token) / FLOP/s.",
         "",
         f"| Prompt tokens | Sustained ({fp['sustained_fp16_tflops']} TFLOPS) | Burst ({fp['burst_fp16_tflops']} TFLOPS) |",
         "|---|---|---|",
