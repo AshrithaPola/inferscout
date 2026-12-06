@@ -83,3 +83,14 @@ Branch `auto/overnight` (already existed, at the same commit as `auto/build-ahea
 **Decisions:**
 1. Install is editable from a clone (`pip install -e ".[dev]"`): the package reads `data/` and `experiments/` from the checkout. Shipping those as package data would mean copying committed results into the wheel; not worth it for a portfolio repo. Noted in `pyproject.toml`.
 2. Did not run `ruff format`: reformatting every file would bury the real changes in the diff.
+
+### 6. HTML report under `reports/` (03:06–03:13)
+
+- New `inferscout/report/html.py`, `inferscout html-report`: one static page (`reports/index.html`, 17 KiB) with seven sections: fingerprint (measured vs spec), Phase 1 tables for fp16 and AWQ, the four T4 charts, Phase 2 quality, predictor/simulator accuracy (recomputed with the same code as the CI check), the recommendation (recomputed by running `recommend` on the committed results), and the predictions on record (highlighted as PREDICTION).
+- Charts are linked by relative path (`../charts/t4/*.png`); `--embed-images` inlines them for a standalone copy. Light and dark styles follow the system setting. Every value is HTML-escaped.
+- `reports/README.md` explains how to regenerate it.
+- 6 new tests (`tests/test_html_report.py`), 227 total pass.
+
+**Decisions:**
+1. No new charts. The report reuses the committed PNGs, which already passed the colorblind check in session 4, and adds tables.
+2. The report is generated, then committed, so its header names the previous commit. Documented in `reports/README.md`.
