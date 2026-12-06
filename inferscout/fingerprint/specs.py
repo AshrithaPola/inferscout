@@ -5,10 +5,11 @@ Looked up by device name, so the same Phase 0 scripts run on a T4 or an L4.
 """
 
 import subprocess
+from typing import Any
 
 GIB = 2**30
 
-GPU_SPECS = {
+GPU_SPECS: dict[str, dict[str, Any]] = {
     "T4": {
         "name": "Tesla T4",
         # 320 Tensor Cores x 128 fp16 FLOPs/clock x 1.59 GHz; 2560 CUDA cores x 2 (FMA) x 1.59 GHz.

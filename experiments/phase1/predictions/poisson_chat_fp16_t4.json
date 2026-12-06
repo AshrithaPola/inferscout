@@ -1,0 +1,176 @@
+{
+ "source": "prediction (simulator), not measured",
+ "header": "Qwen/Qwen2.5-0.5B-Instruct on Tesla T4 (measured: fingerprint_tesla_t4.json); step overhead 2.25 ms, per-seq overhead 0.191 ms (calibrated), prefill efficiency 1.000 (attention 0.0275), client overhead 17.43 ms, KV 913,408 tokens, token budget 2048",
+ "model": "Qwen/Qwen2.5-0.5B-Instruct",
+ "gpu": "Tesla T4",
+ "label": "fp16",
+ "cost_model": {
+  "step_overhead_s": 0.00225,
+  "per_seq_overhead_s": 0.000191,
+  "prefill_efficiency": 1.0,
+  "attention_efficiency": 0.0275,
+  "client_overhead_s": 0.01743,
+  "dequant_overhead": null
+ },
+ "engine": {
+  "kv_capacity_tokens": 913408,
+  "max_num_batched_tokens": 2048,
+  "max_num_seqs": 256,
+  "block_size": 16
+ },
+ "levels": [
+  {
+   "workload": "chat",
+   "concurrency": 0,
+   "arrival_rate_rps": 2.0,
+   "simulated": {
+    "concurrency": 0,
+    "num_requests": 256,
+    "num_ok": 256,
+    "num_errors": 0,
+    "errors": [],
+    "wall_time_s": 130.3847917872387,
+    "ttft_s": {
+     "mean": 0.031131357342325305,
+     "p50": 0.03084165132870531,
+     "p95": 0.037941750651020456,
+     "max": 0.040745101641718406
+    },
+    "itl_s": {
+     "mean": 0.00691581677517635,
+     "p50": 0.006764708854898771,
+     "p95": 0.007571028544024295,
+     "max": 0.017888412716928315
+    },
+    "tpot_s": {
+     "mean": 0.006915737845494711,
+     "p50": 0.006913296686400658,
+     "p95": 0.007513960381216312,
+     "max": 0.007883138418083746
+    },
+    "e2e_s": {
+     "mean": 1.3562126574298252,
+     "p50": 1.3570068734348526,
+     "p95": 1.764748325382758,
+     "max": 1.8902651852647523
+    },
+    "output_tokens_total": 49306,
+    "prompt_tokens_total": 40144,
+    "output_tokens_per_s": 378.15760046967216,
+    "total_tokens_per_s": 686.0462694603532,
+    "requests_per_s": 1.963419172519289,
+    "requests_chunks_ne_tokens": 0,
+    "peak_gpu_memory_bytes": null,
+    "source": "simulated",
+    "preemptions": 0,
+    "steps": 17790,
+    "max_running": 9,
+    "max_waiting": 0,
+    "max_kv_used_fraction": 0.002907791479820628
+   },
+   "max_in_flight": 10
+  },
+  {
+   "workload": "chat",
+   "concurrency": 0,
+   "arrival_rate_rps": 8.0,
+   "simulated": {
+    "concurrency": 0,
+    "num_requests": 256,
+    "num_ok": 256,
+    "num_errors": 0,
+    "errors": [],
+    "wall_time_s": 35.45499463172229,
+    "ttft_s": {
+     "mean": 0.03519103619740688,
+     "p50": 0.03482763118390686,
+     "p95": 0.04367731873114211,
+     "max": 0.05064238017472178
+    },
+    "itl_s": {
+     "mean": 0.009392063462985925,
+     "p50": 0.008820803472509908,
+     "p95": 0.011908247259196258,
+     "max": 0.025943927745384343
+    },
+    "tpot_s": {
+     "mean": 0.009388405100327457,
+     "p50": 0.009051749623603984,
+     "p95": 0.011752080293871247,
+     "max": 0.01196070117549852
+    },
+    "e2e_s": {
+     "mean": 1.834725070804671,
+     "p50": 1.8153561056528886,
+     "p95": 2.5279907594427202,
+     "max": 2.9930609452161008
+    },
+    "output_tokens_total": 49306,
+    "prompt_tokens_total": 40144,
+    "output_tokens_per_s": 1390.6644328154807,
+    "total_tokens_per_s": 2522.916754864413,
+    "requests_per_s": 7.220421344273782,
+    "requests_chunks_ne_tokens": 0,
+    "peak_gpu_memory_bytes": null,
+    "source": "simulated",
+    "preemptions": 0,
+    "steps": 3959,
+    "max_running": 29,
+    "max_waiting": 0,
+    "max_kv_used_fraction": 0.00952914798206278
+   },
+   "max_in_flight": 29
+  },
+  {
+   "workload": "chat",
+   "concurrency": 0,
+   "arrival_rate_rps": 14.0,
+   "simulated": {
+    "concurrency": 0,
+    "num_requests": 256,
+    "num_ok": 256,
+    "num_errors": 0,
+    "errors": [],
+    "wall_time_s": 19.700735622768796,
+    "ttft_s": {
+     "mean": 0.04752793632482757,
+     "p50": 0.045783083609120645,
+     "p95": 0.06759514159937963,
+     "max": 0.0885904261535071
+    },
+    "itl_s": {
+     "mean": 0.01636442362743575,
+     "p50": 0.01574755035965225,
+     "p95": 0.024647083814425486,
+     "max": 0.04091397127060148
+    },
+    "tpot_s": {
+     "mean": 0.016379340515656104,
+     "p50": 0.01705869570028556,
+     "p95": 0.019029476466902083,
+     "max": 0.019467539543311183
+    },
+    "e2e_s": {
+     "mean": 3.182977072753435,
+     "p50": 3.07553656550048,
+     "p95": 4.391243523493067,
+     "max": 4.835770264853589
+    },
+    "output_tokens_total": 49306,
+    "prompt_tokens_total": 40144,
+    "output_tokens_per_s": 2502.749183792681,
+    "total_tokens_per_s": 4540.439591332805,
+    "requests_per_s": 12.994438629191707,
+    "requests_chunks_ne_tokens": 0,
+    "peak_gpu_memory_bytes": null,
+    "source": "simulated",
+    "preemptions": 0,
+    "steps": 1344,
+    "max_running": 61,
+    "max_waiting": 0,
+    "max_kv_used_fraction": 0.01732413116591928
+   },
+   "max_in_flight": 61
+  }
+ ]
+}

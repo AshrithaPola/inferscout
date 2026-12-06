@@ -111,6 +111,24 @@ python -m inferscout.predictor.cli --model Qwen2.5-0.5B-Instruct-AWQ --gpu l4 -c
 
 The T4 still has no verified paid price in `pricing.yaml`, so the T4 price stays flagged as synthetic in the `recommend` output.
 
+## Run 4b: open-loop (Poisson) traffic, fp16 (free Colab T4, not yet run)
+
+Notebook: [`notebooks/phase1_poisson.ipynb`](../notebooks/phase1_poisson.ipynb). Estimated ~20 min including the vLLM install (estimate, not measured). Cost: $0.
+
+Predictions on record (committed before the run): [`experiments/phase1/predictions/poisson_fp16_t4.md`](../experiments/phase1/predictions/poisson_fp16_t4.md). Read them and write your own prediction in the learning log first.
+
+| Step | What | Est. time |
+|---|---|---|
+| 1 | clone, checkout, print the predictions | ~1 min |
+| 2 | `pip install vllm` + tests | ~5 min |
+| 3 | start vLLM (same flags as runs 2–3) | ~2 min |
+| 4 | chat at 2, 8, 14 req/s (256 requests each); rag at 1, 2, 3, 4 req/s (128 each) | ~8 min |
+| 5 | simulator validation on the recorded send times | <1 min |
+| 6 | zip and download | ~1 min |
+
+**Files to commit:** `experiments/phase1/results/qwen2.5-0.5b_fp16_t4_poisson/{summary.jsonl,requests.jsonl,vllm_server.log}`.
+**Check:** no `FAILED` lines; the `offered` rate printed per level is close to the requested rate (a much lower one means the client could not keep up).
+
 ---
 
 ## Run 5: L4 validation (PAID, needs your explicit OK)
@@ -126,7 +144,11 @@ The T4 still has no verified paid price in `pricing.yaml`, so the T4 price stays
 - RunPod bills per second and has no spot instances (from its pricing page). **Stop and terminate the pod as soon as the files are downloaded.** An idle pod still bills.
 - Log the session in the README budget tracker: date / provider / GPU / hours / cost.
 
-**Plan (~2.5 h of work + slack, 5 h hard cap):**
+**One script does all of it:** [`scripts/runpod_l4.sh`](../scripts/runpod_l4.sh). From a terminal on the pod: `git clone https://github.com/AshrithaPola/inferscout.git && cd inferscout && bash scripts/runpod_l4.sh 2>&1 | tee l4_run.log`. It checks the GPU is an L4, installs, fingerprints, writes fingerprint-based predictions **before** any sweep, runs the fp16 and AWQ sweeps (plus the optional 1.5B AWQ sweep if under 150 min), zips the results and prints the cost so far. No new sweep starts after 240 min. It never stops the pod unless you set `AUTO_STOP=1`. `DRY_RUN=1 bash scripts/runpod_l4.sh` prints every command without running anything (CI runs this).
+
+Predictions made from the L4 spec sheet are already committed: [`experiments/phase5/predictions/`](../experiments/phase5/predictions/README.md).
+
+**The same plan, step by step (~2.5 h of work + slack, 5 h hard cap):**
 
 | Step | Time | Commands |
 |---|---|---|
