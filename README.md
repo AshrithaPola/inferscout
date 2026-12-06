@@ -1,6 +1,6 @@
 # InferScout
 
-> **Status: early development.** Phase 0 (hardware fingerprint) is complete pending one rerun ([summary](docs/phase0-summary.md)). Phase 1 (benchmark harness) is in progress.
+> **Status: early development.** Phase 0 (hardware fingerprint) is complete ([summary](docs/phase0-summary.md)). Phase 1 (benchmark harness) is in progress.
 
 InferScout recommends the cheapest way to serve an open LLM that still meets your **latency, budget, and quality** limits. It then checks that recommendation against real benchmarks. It targets small GPUs (NVIDIA T4, L4) and small open models (0.5B–3B parameters, such as Qwen and Llama 3.2, including their AWQ/GPTQ versions).
 
@@ -20,8 +20,8 @@ Tools such as BentoML's llm-optimizer and NVIDIA's AIConfigurator already find f
 
 | Phase | Name | Description | Status |
 |---|---|---|---|
-| 0 | Hardware fingerprint | PyTorch microbenchmarks: matmul throughput, memory bandwidth, GPU memory | Complete pending step 5 rerun ([summary](docs/phase0-summary.md)) |
-| 1 | Benchmark harness | vLLM × concurrency × quantization across workload profiles (chat, long-prompt RAG, batch). Measures TTFT, inter-token latency, p50/p95, throughput, peak GPU memory | In progress: CPU-tested harness, first GPU run pending ([design](docs/phase1-design.md)) |
+| 0 | Hardware fingerprint | PyTorch microbenchmarks: matmul throughput, memory bandwidth, GPU memory | Complete ([summary](docs/phase0-summary.md)) |
+| 1 | Benchmark harness | vLLM × concurrency × quantization across workload profiles (chat, long-prompt RAG, batch). Measures TTFT, inter-token latency, p50/p95, throughput, peak GPU memory | In progress: first T4 runs done (Qwen2.5-0.5B fp16 and AWQ) ([design](docs/phase1-design.md)) |
 | 2 | Quality eval | Accuracy for each quantization setting | Code built and CPU-tested (GSM8K, paired comparison); not run on GPU ([design](docs/phase2-design.md)) |
 | 3 | Predictor | Roofline model built from the fingerprint, with prediction error vs. measured results | Code built and CPU-tested; error not measured yet ([design](docs/phase3-design.md)) |
 | 4 | Recommender | Predictor pruning, successive halving, constraints, bottleneck explanations, break-even vs. API | Code built and CPU-tested on synthetic data only ([design](docs/phase4-design.md)) |
