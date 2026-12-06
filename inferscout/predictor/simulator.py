@@ -202,12 +202,13 @@ def simulate(m: ModelArch, gpu: GPU, requests: list[SimRequest], engine: EngineC
     queue_iter = iter(sorted(requests, key=lambda r: r.index))
     if concurrency is None:
         for r in requests:
+            assert r.arrival_s is not None  # checked above
             heapq.heappush(arrivals, (r.arrival_s, r.index, r))
     else:
         for _ in range(concurrency):
-            r = next(queue_iter, None)
-            if r is not None:
-                heapq.heappush(arrivals, (0.0, r.index, r))
+            first = next(queue_iter, None)
+            if first is not None:
+                heapq.heappush(arrivals, (0.0, first.index, first))
 
     waiting: list[_Seq] = []
     running: list[_Seq] = []
@@ -301,14 +302,14 @@ def simulate(m: ModelArch, gpu: GPU, requests: list[SimRequest], engine: EngineC
                 s.blocks = 0
                 done.append(s)
                 if concurrency is not None:
-                    r = next(queue_iter, None)
-                    if r is not None:
-                        heapq.heappush(arrivals, (t + lat, r.index, r))
+                    nxt = next(queue_iter, None)
+                    if nxt is not None:
+                        heapq.heappush(arrivals, (t + lat, nxt.index, nxt))
 
     records = [RequestRecord(index=s.req.index, prompt_len=s.req.prompt_len, max_tokens=s.req.output_len,
                              start=s.send_s, chunk_times=s.token_times, end=s.token_times[-1],
                              output_tokens=s.generated) for s in sorted(done, key=lambda x: x.req.index)]
-    wall = max((r.end for r in records), default=0.0)
+    wall = max((s.token_times[-1] for s in done), default=0.0)
     return SimResult(records=records, steps=steps, preemptions=preemptions, wall_s=wall, concurrency=concurrency,
                      kv_blocks=engine.num_blocks)
 

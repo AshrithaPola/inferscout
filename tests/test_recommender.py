@@ -10,8 +10,7 @@ from inferscout.predictor.gpu import load_gpu
 from inferscout.predictor.model import load_model
 from inferscout.predictor.roofline import predict
 from inferscout.recommender.evaluators import HarnessEvaluator, ResultsEvaluator, SyntheticEvaluator
-from inferscout.recommender.pricing import (Prices, api_cost_per_request, break_even,
-                                            cost_per_million_output_tokens)
+from inferscout.recommender.pricing import Prices, api_cost_per_request, break_even, cost_per_million_output_tokens
 from inferscout.recommender.recommend import ROOT, recommend, to_markdown
 from inferscout.recommender.recommend import main as recommend_main
 from inferscout.recommender.search import Candidate, Constraints, Workload, quality_ok, search, violations

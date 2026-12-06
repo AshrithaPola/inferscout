@@ -10,7 +10,7 @@ import argparse
 
 from inferscout.predictor.gpu import load_gpu
 from inferscout.predictor.model import load_model
-from inferscout.predictor.roofline import predict
+from inferscout.predictor.roofline import Prediction, predict
 
 
 def table(model: str, gpu: str, prompt: int, output: int, levels, util: float = 0.85) -> str:
@@ -19,14 +19,15 @@ def table(model: str, gpu: str, prompt: int, output: int, levels, util: float = 
              f"weights {m.weight_bytes / 2**30:.2f} GiB", "",
              "| C | TTFT (ms) | ITL p50 (ms) | TPOT (ms) | out tok/s | prefill share | decode | KV demand / capacity (tokens) |",
              "|---|---|---|---|---|---|---|---|"]
-    last = None
+    last: Prediction | None = None
     for c in levels:
         p = predict(m, g, prompt, output, c, gpu_memory_utilization=util)
         lines.append(f"| {c} | {1e3 * p.ttft_s:.1f} | {1e3 * p.itl_p50_s:.2f} | {1e3 * p.tpot_s:.2f} | "
                      f"{p.output_tokens_per_s:,.0f} | {100 * p.prefill_share:.0f}% | {p.decode_bound} | "
                      f"{p.kv_demand_tokens:,} / {p.kv_capacity_tokens:,} |")
         last = p
-    lines += ["", f"At concurrency {last.concurrency}:", *[f"- {e}" for e in last.explanations]]
+    if last is not None:
+        lines += ["", f"At concurrency {last.concurrency}:", *[f"- {e}" for e in last.explanations]]
     return "\n".join(lines)
 
 

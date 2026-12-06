@@ -125,7 +125,7 @@ def poisson_arrivals(n: int, rate_rps: float, seed: int = DEFAULT_SEED) -> list[
         raise ValueError("rate_rps must be > 0")
     rng = random.Random(f"poisson:{seed}:{float(rate_rps)}")  # float(): 2 and 2.0 give the same schedule
     t, out = 0.0, []
-    for i in range(n):
+    for _ in range(n):
         out.append(t)
         t += rng.expovariate(rate_rps)
     return out

@@ -12,8 +12,14 @@ from inferscout.harness.metrics import is_closed_loop, summarize
 from inferscout.harness.workloads import PROFILES, Request, generate_requests, poisson_arrivals
 from inferscout.predictor.gpu import load_gpu
 from inferscout.predictor.model import load_model
-from inferscout.predictor.simulator import (CostModel, EngineConfig, load_requests_jsonl, predict_levels,
-                                            prediction_markdown, validate)
+from inferscout.predictor.simulator import (
+    CostModel,
+    EngineConfig,
+    load_requests_jsonl,
+    predict_levels,
+    prediction_markdown,
+    validate,
+)
 from inferscout.predictor.simulator import main as sim_main
 from tests.fake_openai_server import FakeServer
 

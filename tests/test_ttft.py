@@ -10,8 +10,16 @@ from inferscout.predictor.error import main as error_main
 from inferscout.predictor.gpu import load_gpu
 from inferscout.predictor.model import load_model
 from inferscout.predictor.roofline import predict
-from inferscout.predictor.ttft import (CALIBRATED_PREFILL, PrefillCalibration, fit_prefill, prefill_s,
-                                       queued_ttft_s, residual_s, roofline_prefill_s, ttft_samples)
+from inferscout.predictor.ttft import (
+    CALIBRATED_PREFILL,
+    PrefillCalibration,
+    fit_prefill,
+    prefill_s,
+    queued_ttft_s,
+    residual_s,
+    roofline_prefill_s,
+    ttft_samples,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "experiments/phase1/results"

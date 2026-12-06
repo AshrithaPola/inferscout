@@ -41,6 +41,7 @@ def build(spec: dict):
     cands = [Candidate(m, g, cc) for m in spec["models"] for g in spec["gpus"] for cc in spec["concurrency"]]
     prices = Prices.load(_path(spec["prices"]))
     ev = spec.get("evaluator", {"type": "synthetic"})
+    evaluator: SyntheticEvaluator | ResultsEvaluator
     if ev["type"] == "synthetic":
         evaluator = SyntheticEvaluator(ev.get("latency_factor", 2.0), ev.get("throughput_factor", 0.5))
     elif ev["type"] == "results":
@@ -59,7 +60,7 @@ def recommend(spec: dict) -> dict:
                                 max_gpu_seconds=s.get("max_gpu_seconds"))
     out = {"workload": workload.__dict__, "price_source": prices.source, "search": log.to_dict(),
            "recommendation": None}
-    if best is None:
+    if best is None or metrics is None:
         return out
     pred = predict(load_model(best.model), load_gpu(best.gpu), workload.prompt_len, workload.output_len, best.concurrency)
     why = list(pred.explanations)
@@ -98,7 +99,8 @@ def to_markdown(r: dict) -> str:
             "",
             f"- Measured ({m['source']}): TTFT p95 {1e3 * m['ttft_p95_s']:.1f} ms, ITL p95 {1e3 * m['itl_p95_s']:.2f} ms, "
             f"{m['output_tokens_per_s']:,.0f} output tokens/s",
-            f"- Cost: ${rec['cost_per_million_output_tokens_usd']:.4f} per 1M output tokens at full load (price source: {r['price_source']})",
+            f"- Cost: ${rec['cost_per_million_output_tokens_usd']:.4f} per 1M output tokens at full load "
+            f"(price source: {r['price_source']})",
             f"- Quality: {rec['quality_verdict']}",
             "",
             "## Why", "",

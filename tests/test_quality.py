@@ -14,7 +14,6 @@ from inferscout.quality.scoring import extract_answer, is_correct, normalize_num
 from inferscout.quality.stats import mcnemar_exact_p, paired_diff_interval, wilson_interval
 from tests.fake_openai_server import FakeServer
 
-
 # ---------- data ----------
 
 def test_committed_gsm8k_sample():

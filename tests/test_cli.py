@@ -93,3 +93,36 @@ def test_quality_rejection_is_explained(tmp_path, capsys):
                                                     "Qwen2.5-0.5B-Instruct-AWQ", "--quality-compare", str(f)]) == 1
     out = capsys.readouterr().out
     assert "No configuration meets the limits" in out and "accuracy drop 11.0 pts" in out and "pruned" in out
+
+
+def test_top_level_help_lists_every_command(capsys):
+    from inferscout.__main__ import COMMANDS
+    assert main(["--help"]) == 0
+    out = capsys.readouterr().out
+    assert all(name in out for name in ["recommend", *COMMANDS])
+    assert main([]) == 2
+
+
+def test_version(capsys):
+    from inferscout import __version__
+    assert main(["--version"]) == 0
+    assert capsys.readouterr().out.strip() == f"inferscout {__version__}"
+
+
+def test_passthrough_commands_reach_their_module(capsys):
+    import sys
+    argv_before = list(sys.argv)
+    assert main(["predict", "--model", "Qwen2.5-0.5B-Instruct", "--gpu", "t4", "-c", "1"]) == 0
+    assert "Qwen2.5-0.5B-Instruct" in capsys.readouterr().out
+    assert sys.argv == argv_before  # restored after the call
+    assert main(["regression", "baselines"]) == 0
+    with pytest.raises(SystemExit):  # the module's own argparse handles bad input
+        main(["simulate", "--model", "x"])
+
+
+def test_every_passthrough_module_has_main():
+    import importlib
+
+    from inferscout.__main__ import COMMANDS
+    for name, (module, _) in COMMANDS.items():
+        assert callable(getattr(importlib.import_module(module), "main", None)), name

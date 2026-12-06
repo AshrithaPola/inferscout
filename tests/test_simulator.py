@@ -9,9 +9,18 @@ import pytest
 from inferscout.predictor.error import mean_lengths
 from inferscout.predictor.gpu import GPU, load_gpu
 from inferscout.predictor.model import load_model
-from inferscout.predictor.simulator import (CALIBRATED_PER_SEQ_OVERHEAD_S, CostModel, EngineConfig, SimRequest,
-                                            fit_per_seq_overhead, load_requests_jsonl, simulate, step_time,
-                                            validate, validation_markdown)
+from inferscout.predictor.simulator import (
+    CALIBRATED_PER_SEQ_OVERHEAD_S,
+    CostModel,
+    EngineConfig,
+    SimRequest,
+    fit_per_seq_overhead,
+    load_requests_jsonl,
+    simulate,
+    step_time,
+    validate,
+    validation_markdown,
+)
 from inferscout.predictor.simulator import main as sim_main
 from inferscout.predictor.ttft import CALIBRATED_PREFILL_SPLIT, fit_prefill, ttft_samples
 

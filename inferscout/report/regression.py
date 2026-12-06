@@ -132,7 +132,8 @@ def compare_markdown(findings: list[Finding], baseline_name: str, current_name: 
         if f.status == "failed-requests":
             lines.append(f"| {f.level} | failed requests | 0 | {f.current} | - | 0 | **failed-requests** |")
             continue
-        scale, unit = (1, "") if f.metric == "output_tokens_per_s" else (1e3, " ms")
+        assert f.baseline is not None and f.current is not None and f.change is not None and f.limit is not None
+        scale, unit = (1.0, "") if f.metric == "output_tokens_per_s" else (1e3, " ms")
         fmt = "{:,.0f}" if scale == 1 else "{:.2f}"
         status = f"**{f.status}**" if f.status == "regressed" else f.status
         lines.append(f"| {f.level} | {f.metric} | {fmt.format(f.baseline * scale)}{unit} | "
