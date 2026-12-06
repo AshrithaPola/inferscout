@@ -2,6 +2,8 @@
 
 Generated 2026-12-05 with `python -m inferscout.predictor.error experiments/phase1/results/qwen2.5-0.5b_fp16_t4/summary.jsonl --model Qwen2.5-0.5B-Instruct --gpu t4` (first table) and the same with `--calibrate` (second table).
 
+**Caveat (old harness).** This run sent the same prompts at every concurrency level while vLLM's prefix cache was on, so TTFT is reliable only for the first concurrency level of each workload (chat c = 1, rag c = 1, batch c = 32), minus the first 4 requests of that level, which the warm-up had already sent. ITL and throughput are fine for chat and batch (short prompts). For rag c = 4, throughput, TPOT and ITL p95 are optimistic too, because the skipped ~150 ms prefills would otherwise share the GPU with decode. See the Phase 1 entry in `docs/learning-log.md`.
+
 ## Pure roofline (no overhead)
 
 Prediction error: Qwen/Qwen2.5-0.5B-Instruct on Tesla T4 (measured: fingerprint_tesla_t4.json); data source: measured; step overhead 0.00 ms
