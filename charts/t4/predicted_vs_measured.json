@@ -1,0 +1,22 @@
+{
+  "source": "measured",
+  "points": {
+    "fp16 T4": [
+      {
+        "concurrency": 1,
+        "predicted_ms": 4.097937726333195,
+        "measured_ms": 5.87492050004812
+      },
+      {
+        "concurrency": 4,
+        "predicted_ms": 4.137941033484911,
+        "measured_ms": 6.154395999999451
+      },
+      {
+        "concurrency": 16,
+        "predicted_ms": 4.297954262091773,
+        "measured_ms": 8.398774999932357
+      }
+    ]
+  }
+}
