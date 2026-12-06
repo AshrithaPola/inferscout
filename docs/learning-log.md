@@ -13,6 +13,30 @@ One entry per experiment. Newest at the top.
 - **Why:** The explanation for the result, including where my prediction was wrong.
 - **Interview-ready one-liner:** One sentence I could say in an interview.
 
+## 2026-12-05: First serving benchmark: Qwen2.5-0.5B fp16 vs AWQ on vLLM
+
+- **Phase:** 1 (Benchmark harness)
+- **Experiment:** Colab T4, branch `auto/build-ahead`, `notebooks/phase1_run.ipynb` (plus the AWQ cell from `docs/gpu-runbook.md`). vLLM serving `Qwen/Qwen2.5-0.5B-Instruct` (fp16) and then `Qwen/Qwen2.5-0.5B-Instruct-AWQ`, `--dtype half --max-model-len 2048 --gpu-memory-utilization 0.85`. Harness workloads: chat (c = 1, 4, 16), rag (c = 1, 4), batch (fp16 only). Results in `experiments/phase1/results/qwen2.5-0.5b_{fp16,awq}_t4/`.
+- **What I predicted:** the roofline floors in the "Predictions" section of `docs/phase1-design.md`, made before the run: ITL floor 4.08 ms (fp16) and ~1.9 ms (AWQ); AWQ decode ~2.1× faster, not 4×, because the fp16 embedding matrix is 59% of AWQ's bytes per step; weights 0.92 / 0.43 GiB; KV cache ≤ 988k tokens (fp16) and ≤ ~1.04M (AWQ), as upper bounds because activation memory isn't subtracted.
+- **What happened:**
+
+  | | Predicted | Measured | Measured / predicted |
+  |---|---|---|---|
+  | ITL, fp16, c = 1 | ≥ 4.08 ms (floor) | **5.9 ms** | 1.45× (+1.8 ms) |
+  | ITL, AWQ, c = 1 | ≥ 1.86 ms (floor) | **4.1 ms** | 2.2× (+2.2 ms) |
+  | AWQ decode speedup over fp16 | 2.1× | **1.44×** | |
+  | Weights | 0.92 / 0.43 GiB | **0.93 / 0.43 GiB** | matches |
+  | KV cache (fp16 / AWQ) | ≤ 988k / ≤ ~1.04M tokens | **913k / 954k tokens** | ~92% / ~91% of the bound |
+
+  - rag at c = 1 had TTFT ~190 ms but ~50 ms at c = 4. More concurrency can't make the first token faster, so this was a cold start: the harness warmed up only once per sweep, at c = 1. Fixed: 4 warm-up requests before every concurrency level (see `docs/phase1-design.md`). Rerun rag before using its c = 1 numbers.
+- **Why:**
+  - **The floors held:** every measured ITL is above its roofline floor, which is what a floor must do.
+  - **A fixed ~2 ms per decode step sits on top of the memory time.** fp16: 5.9 − 4.08 = 1.8 ms; AWQ: 4.1 − 1.86 = 2.2 ms. This time doesn't depend on model size: it covers kernel launches, the scheduler, sampling and Python work per step. For a model this small it is a third (fp16) to half (AWQ) of every step.
+  - **That fixed cost is why AWQ gained only 1.44×.** Quantization shrinks only the memory part of the step, and a fixed cost doesn't shrink. With one shared 2 ms overhead, the predicted speedup would be (4.08 + 2) / (1.86 + 2) = 1.58×, much closer to 1.44× than 2.1×. The remaining gap is that AWQ's overhead is ~0.4 ms larger than fp16's (2.2 vs 1.8 ms), plausibly the cost of the AWQ kernels unpacking 4-bit weights. That's what the predictor's `DEQUANT_COMPUTE_OVERHEAD` assumption is for. (Inferred from two numbers; not separated by a direct measurement.)
+  - **Weights matched** because they're simple arithmetic: parameters × bytes, with AWQ's fp16 embedding matrix counted in full.
+  - **The KV cache came in at ~91–92% of the upper bound,** as expected. vLLM also reserves memory for activations (measured in its profiling forward pass) and CUDA graphs. The gap is (988k − 913k) × 12,288 B ≈ 0.86 GiB for fp16 and (1.04M − 954k) × 12,288 B ≈ 1.0 GiB for AWQ. Either way the pool holds ~900k tokens, ~20× what the largest sweep needs, so KV pressure played no part.
+- **Interview-ready one-liner:** "My roofline predicted 4-bit AWQ would decode 2.1× faster than fp16 on a T4, after accounting for the fp16 embedding matrix. Measured, it was 1.44×, because every decode step also carries ~2 ms of fixed overhead that quantization can't shrink. For a 0.5B model that overhead is a third to half of each step, so I added it to the predictor as a calibrated parameter."
+
 ## 2026-10-31: Usable GPU memory (rerun with the fixed script: 2026-12-05)
 
 - **Phase:** 0 (Hardware fingerprint), step 5
