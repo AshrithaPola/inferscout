@@ -16,6 +16,7 @@ the queueing part. --prefill-from <requests.jsonl> fits the TTFT model on anothe
 import argparse
 import json
 from pathlib import Path
+from typing import Any
 
 from inferscout.harness.metrics import is_closed_loop
 from inferscout.predictor.gpu import GPU, load_gpu
@@ -32,7 +33,7 @@ METRICS = [
 ]
 
 
-def _get(d: dict, path: tuple):
+def _get(d: Any, path: tuple) -> Any:
     for k in path:
         d = d.get(k) if isinstance(d, dict) else None
     return d

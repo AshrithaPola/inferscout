@@ -17,7 +17,6 @@ import torch
 
 from inferscout.fingerprint import update_fingerprint
 from inferscout.fingerprint.matmul import measure_matmul, sustained_burst
-
 from inferscout.fingerprint.specs import lookup, query_max_sm_clock_mhz
 
 # Spec values for this GPU (T4 or L4; "spec, not measured"), looked up by name.

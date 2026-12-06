@@ -46,9 +46,11 @@ def measure_matmul(sizes=(512, 1024, 2048, 4096, 8192), dtypes=(torch.float32, t
             for _ in range(warmup):
                 torch.matmul(a, b, out=c)
             with _smi_background(sample_every_s) as samples:
-                times, t0 = [], time.perf_counter()
+                times: list[float] = []
+                t0 = time.perf_counter()
                 while len(times) < iters or time.perf_counter() - t0 < min_seconds:
-                    times.append(_time(lambda: torch.matmul(a, b, out=c)))
+                    # called at once, inside this iteration; ruff misreads the `del a, b, c` below
+                    times.append(_time(lambda: torch.matmul(a, b, out=c)))  # noqa: B023, F821
             median = statistics.median(times)
             flops = 2 * n**3  # n*n outputs, each n multiplies + n adds
             rows.append({
@@ -118,7 +120,7 @@ def sustained_burst(n: int = 8192, dtype: torch.dtype = torch.float16, seconds: 
 
     def chunk():
         for _ in range(matmuls_per_chunk):
-            torch.matmul(a, b, out=c)
+            torch.matmul(a, b, out=c)  # noqa: F821 (closure over a, b, c; ruff misreads the later `del`)
 
     before = _smi_sample()
     t0 = time.perf_counter()

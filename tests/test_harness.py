@@ -5,10 +5,8 @@ import pytest
 
 from inferscout.harness.client import RequestRecord, RunResult, run_load, send_request
 from inferscout.harness.metrics import percentile, request_metrics, summarize
-from inferscout.harness.workloads import (PROFILES, Request, generate_requests, max_model_len_needed,
-                                          with_fresh_prompts)
+from inferscout.harness.workloads import PROFILES, Request, generate_requests, max_model_len_needed, with_fresh_prompts
 from tests.fake_openai_server import FakeServer
-
 
 # ---------- workloads ----------
 
@@ -184,11 +182,11 @@ def test_sweep_writes_summary_and_requests(tmp_path):
                                out_dir=tmp_path, label="test")
     summaries = asyncio.run(go())
     assert [s["concurrency"] for s in summaries] == [1, 2]
-    lines = [json.loads(l) for l in (tmp_path / "summary.jsonl").read_text().splitlines()]
-    assert [l["concurrency"] for l in lines] == [1, 2] and lines[0]["label"] == "test"
+    lines = [json.loads(x) for x in (tmp_path / "summary.jsonl").read_text().splitlines()]
+    assert [x["concurrency"] for x in lines] == [1, 2] and lines[0]["label"] == "test"
     if shutil.which("nvidia-smi") is None:
         assert lines[0]["peak_gpu_memory_bytes"] is None
-    reqs = [json.loads(l) for l in (tmp_path / "requests.jsonl").read_text().splitlines()]
+    reqs = [json.loads(x) for x in (tmp_path / "requests.jsonl").read_text().splitlines()]
     assert len(reqs) == 6 and all(r["chunk_times"][0] >= r["start"] >= 0 for r in reqs)
 
 

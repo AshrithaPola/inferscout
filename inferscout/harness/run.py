@@ -22,13 +22,12 @@ import json
 import subprocess
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from inferscout.harness.client import max_in_flight, run_load, run_open_loop
 from inferscout.harness.metrics import summarize
-from inferscout.harness.workloads import (DEFAULT_SEED, PROFILES, generate_requests, poisson_arrivals,
-                                          with_fresh_prompts)
+from inferscout.harness.workloads import DEFAULT_SEED, PROFILES, generate_requests, poisson_arrivals, with_fresh_prompts
 
 MIB = 2**20
 
@@ -91,7 +90,7 @@ async def sweep(base_url, model, workload, concurrency_levels, num_requests=None
         s = summarize(run, mem.peak)
         s.update(workload=workload, model=model, label=label, seed=seed, warmup_requests=warmup,
                  prompts_fresh_per_level=True, traffic="closed",
-                 measured_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+                 measured_at=datetime.now(UTC).isoformat(timespec="seconds"))
         _report_level(s, run, f"c={c:>3}", {"workload": workload, "concurrency": c}, out_dir)
         summaries.append(s)
         all_failures.append(s["num_errors"])
@@ -121,7 +120,7 @@ async def sweep_open_loop(base_url, model, workload, rates_rps, num_requests=Non
                  prompts_fresh_per_level=True, traffic="poisson", arrival_rate_rps=rate,
                  offered_rps=(len(times) - 1) / offered_span if offered_span > 0 else None,
                  max_in_flight=max_in_flight(run.records),
-                 measured_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+                 measured_at=datetime.now(UTC).isoformat(timespec="seconds"))
         _report_level(s, run, f"{rate:g} req/s", {"workload": workload, "concurrency": 0,
                                                     "arrival_rate_rps": rate}, out_dir)
         print(f"    offered {s['offered_rps'] or 0:.2f} req/s, max in flight {s['max_in_flight']}", flush=True)

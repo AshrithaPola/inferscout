@@ -67,3 +67,19 @@ Branch `auto/overnight` (already existed, at the same commit as `auto/build-ahea
 **Decisions:**
 1. Default tolerances (TTFT p50 15%, p95 30%; ITL p50 12%, p95 30%; TPOT 12%; throughput 10%) are starting values, not derived from repeat runs. The only run-to-run evidence is two Colab sessions whose step overheads differed by ~10%, so p50 tolerances sit just above that. Recorded in the code.
 2. The accuracy check guards the model against code changes, not the GPU against slowdowns: it uses committed data only, so it is deterministic and free.
+
+### 5. Packaging: pyproject, `inferscout` CLI, ruff, mypy (03:07–03:16)
+
+- `pyproject.toml`: setuptools build, Python ≥ 3.11, runtime dependency `pyyaml` only; extras `charts`, `gpu` (torch, vllm), `dev` (pytest, ruff, mypy, matplotlib). Console script `inferscout`. Built a wheel locally to check it: 43 files, all six subpackages, entry point registered.
+- `inferscout <command>`: `recommend` as before, plus `predict`, `error`, `simulate`, `bench`, `bench-predict`, `quality`, `quality-compare`, `search`, `regression`, `writeup`, each passed through to the module's own `main(argv)` (same options as `python -m ...`). `inferscout --version`. `python -m inferscout ...` still works.
+- ruff (E, W, F, I, UP, B; line target 120, hard limit 140) and mypy (lenient: no `check_untyped_defs`) both pass. CI now has three jobs: `pytest` (installs `-e ".[dev]"`, runs `inferscout --version`), `lint` (ruff + mypy), `regression`.
+- 221 tests pass.
+
+**What the linters found:**
+- mypy: 28 errors, all missing `None` narrowing (for example `metrics` used after a `best is None` check, `max()` over optional floats) or mixed evaluator types. No runtime bug: each path was guarded some other way. Fixed with annotations and explicit checks.
+- ruff F821/B023 in `fingerprint/matmul.py` were false positives (a closure over `a, b, c` that a later `del` confuses). Marked `noqa` with the reason instead of changing Phase 0 code.
+- Auto-fixes: import order, `timezone.utc` → `UTC` (Python 3.11+). Also touched `experiments/phase0/04_matmul.py` and `05_memory.py` (one blank line each in imports); no behavior change.
+
+**Decisions:**
+1. Install is editable from a clone (`pip install -e ".[dev]"`): the package reads `data/` and `experiments/` from the checkout. Shipping those as package data would mean copying committed results into the wheel; not worth it for a portfolio repo. Noted in `pyproject.toml`.
+2. Did not run `ruff format`: reformatting every file would bury the real changes in the diff.
