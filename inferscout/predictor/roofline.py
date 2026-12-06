@@ -35,16 +35,18 @@ DEQUANT_COMPUTE_OVERHEAD = 0.0
 # Fixed per-step overhead fitted with calibrate_step_overhead() from measured vLLM runs (pass it as
 # predict(..., step_overhead_s=...)). Key: (gpu key, model label). Each value is reproduced from the
 # committed summary by tests/test_predictor.py, so it can't drift from the data.
-# - ("t4", "fp16"): Qwen2.5-0.5B-Instruct, vLLM 0.34.0, Colab T4, 2026-12-06 run
-#   (experiments/phase1/results/qwen2.5-0.5b_fp16_t4/summary.jsonl), c=1 rows: chat gap 1.77 ms,
-#   rag gap 2.35 ms -> median 2.06 ms.
-# - ("t4", "awq"): Qwen2.5-0.5B-Instruct-AWQ, same run and server flags
-#   (experiments/phase1/results/qwen2.5-0.5b_awq_t4/summary.jsonl), c=1 rows: chat gap 2.04 ms,
-#   rag gap 2.36 ms -> median 2.20 ms. Only ~0.14 ms above fp16 (chat +0.27, rag +0.01 ms), so the
-#   AWQ kernels add little fixed cost per step on the T4.
+# - ("t4", "fp16"): Qwen2.5-0.5B-Instruct, vLLM 0.34.0, Colab T4, clean rerun 2026-12-06 at 8264d3a
+#   (fresh prompts per level; experiments/phase1/results/qwen2.5-0.5b_fp16_t4/summary.jsonl),
+#   c=1 rows: chat gap 1.95 ms, rag gap 2.54 ms -> median 2.25 ms.
+# - ("t4", "awq"): Qwen2.5-0.5B-Instruct-AWQ, same session and server flags
+#   (experiments/phase1/results/qwen2.5-0.5b_awq_t4/summary.jsonl), c=1 rows: chat gap 2.12 ms,
+#   rag gap 2.49 ms -> median 2.31 ms. Only ~0.06 ms above fp16, so the AWQ kernels add almost no
+#   fixed cost per decode step on the T4.
+# The earlier old-harness run (another Colab T4 session) gave 2.06 / 2.20 ms: expect ~10% run-to-run
+# variation between machines in this value.
 CALIBRATED_STEP_OVERHEAD_S = {
-    ("t4", "fp16"): 0.00206,
-    ("t4", "awq"): 0.00220,
+    ("t4", "fp16"): 0.00225,
+    ("t4", "awq"): 0.00231,
 }
 
 
@@ -220,9 +222,9 @@ def calibrate_step_overhead(m: ModelArch, gpu: GPU, measured: list[tuple[int, in
 
     Only rows with concurrency <= max_concurrency are used (if there are none, the rows at the lowest
     concurrency present); None uses every row. Reason: on the T4 the gap grows with the batch
-    (Qwen2.5-0.5B fp16: ~2 ms at c=1, 4.1 ms at c=16, 8.0 ms at c=32), so it is not only a fixed cost
-    per step; there is also a cost per running sequence that the roofline does not model. Fitting a
-    single constant on all rows would overstate the fixed part, e.g. 2.76 ms vs 2.06 ms for that run.
+    (Qwen2.5-0.5B fp16, clean run: ~2.0-2.5 ms at c=1, 4.4 ms at c=16, 8.5 ms at c=32), so it is not
+    only a fixed cost per step; there is also a cost per running sequence that the roofline does not
+    model. Fitting a single constant on all rows would overstate the fixed part.
     """
     if max_concurrency is not None and measured:
         low = [r for r in measured if r[2] <= max_concurrency]
