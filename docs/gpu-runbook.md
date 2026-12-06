@@ -130,11 +130,13 @@ Predictions on record (committed before the run): [`experiments/phase1/predictio
 
 **Result (2026-12-06):** ran in ~15 minutes, 1,280 requests, 0 failed. Comparison: `experiments/phase1/results/poisson_vs_predictions.md`.
 
-## Run 4c: TTFT diagnosis (free Colab T4, not yet run)
+## Run 4c: TTFT diagnosis (free T4; done 2026-12-06 on Kaggle)
 
 Notebook: [`notebooks/phase1_diagnose.ipynb`](../notebooks/phase1_diagnose.ipynb). About 15 minutes, $0. Splits client-measured TTFT into time inside vLLM (its own TTFT, queue and prefill histograms from `/metrics`) and time outside it, at chat 2 and 14 req/s and rag 3 req/s; then sweeps prompt length one request at a time to check whether prefill grows faster than linearly; and records which attention backend vLLM picked on the T4.
 
 **Files to commit:** everything in `experiments/phase1/results/ttft_diagnosis/` (from the downloaded zip).
+
+**Result (2026-12-06):** run on Kaggle (Colab quota used up), committed as `experiments/phase1/results/ttft_diagnosis_kaggle_t4/`; findings in `experiments/phase1/results/ttft_diagnosis.md`. On Kaggle: enable GPU T4 and Internet in Session options; the zip lands in `/kaggle/working/inferscout/` (download it from the Output panel), and stop the session afterwards to save quota.
 **Check:** no `FAILED` lines; the `offered` rate printed per level is close to the requested rate (a much lower one means the client could not keep up).
 
 ---
