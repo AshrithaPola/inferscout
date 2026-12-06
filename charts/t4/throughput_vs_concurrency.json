@@ -1,0 +1,63 @@
+{
+  "source": "measured",
+  "series": {
+    "fp16 T4": [
+      {
+        "concurrency": 1,
+        "ttft_p95_ms": 40.31363649995115,
+        "itl_p95_ms": 7.801594499994735,
+        "itl_p50_ms": 6.050627000036002,
+        "output_tokens_per_s": 161.41364080073402,
+        "prompt_len": 166.046875,
+        "output_len": 190.671875
+      },
+      {
+        "concurrency": 4,
+        "ttft_p95_ms": 83.42648089993646,
+        "itl_p95_ms": 8.514109999941867,
+        "itl_p50_ms": 6.374320000077205,
+        "output_tokens_per_s": 573.7266082416821,
+        "prompt_len": 166.046875,
+        "output_len": 190.671875
+      },
+      {
+        "concurrency": 16,
+        "ttft_p95_ms": 169.4529937498828,
+        "itl_p95_ms": 17.26169799985655,
+        "itl_p50_ms": 8.71879400006037,
+        "output_tokens_per_s": 1501.20149294421,
+        "prompt_len": 166.046875,
+        "output_len": 190.671875
+      }
+    ],
+    "AWQ T4": [
+      {
+        "concurrency": 1,
+        "ttft_p95_ms": 36.73182600016389,
+        "itl_p95_ms": 5.855037799983621,
+        "itl_p50_ms": 4.026845999987927,
+        "output_tokens_per_s": 237.1965900282718,
+        "prompt_len": 166.046875,
+        "output_len": 190.671875
+      },
+      {
+        "concurrency": 4,
+        "ttft_p95_ms": 65.10079935000023,
+        "itl_p95_ms": 6.749549749918058,
+        "itl_p50_ms": 4.236420999973234,
+        "output_tokens_per_s": 822.2155676236958,
+        "prompt_len": 166.046875,
+        "output_len": 190.671875
+      },
+      {
+        "concurrency": 16,
+        "ttft_p95_ms": 232.95202345002508,
+        "itl_p95_ms": 16.497555299997668,
+        "itl_p50_ms": 6.200198999977147,
+        "output_tokens_per_s": 1944.9667183561128,
+        "prompt_len": 166.046875,
+        "output_len": 190.671875
+      }
+    ]
+  }
+}

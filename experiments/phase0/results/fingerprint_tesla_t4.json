@@ -6,7 +6,10 @@
   "measured_at": "2026-10-29T23:54:26+00:00",
   "cuda_version": "13.0",
   "torch_version": "2.11.0+cu130",
-  "compute_capability": [7, 5],
+  "compute_capability": [
+    7,
+    5
+  ],
   "bf16_native": false,
   "ecc_mode": "Enabled",
   "power_limit_w": 70.0,
@@ -15,5 +18,8 @@
   "burst_fp16_tflops": 31.98,
   "sustained_fp16_tflops": 20.52,
   "sustained_fp32_tflops": 3.89,
-  "burst_start_temp_c": 68
+  "burst_start_temp_c": 68,
+  "cuda_context_bytes": 109969408,
+  "cublas_bytes": 50331648,
+  "usable_memory_bytes": 15479078912
 }

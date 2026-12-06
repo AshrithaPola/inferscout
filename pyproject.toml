@@ -1,0 +1,67 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "inferscout"
+version = "0.1.0"
+description = "Cost-effective LLM serving under latency, budget and quality limits, validated against real benchmarks"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [{ name = "Ashritha" }]
+# Runtime: only pyyaml (data/pricing.yaml). The harness client, predictor, simulator and quality
+# scoring use the standard library.
+dependencies = ["pyyaml>=6"]
+
+[project.optional-dependencies]
+charts = ["matplotlib>=3.7"]
+# GPU machines only (Colab / RunPod): the Phase 0 microbenchmarks and the vLLM server.
+gpu = ["torch", "vllm"]
+dev = ["pytest>=7", "ruff>=0.5", "mypy>=1.8", "matplotlib>=3.7"]
+
+[project.scripts]
+inferscout = "inferscout.__main__:main"
+
+[project.urls]
+Repository = "https://github.com/AshrithaPola/inferscout"
+
+[tool.setuptools.packages.find]
+include = ["inferscout*"]
+
+# The package reads model configs, prices and committed results from the repository checkout
+# (data/, experiments/), so install it editable from a clone: pip install -e ".[dev]".
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["notebooks", ".scratch"]
+
+[tool.ruff.lint]
+# pycodestyle errors/warnings, pyflakes, import order, pyupgrade, bugbear (likely bugs).
+select = ["E", "W", "F", "I", "UP", "B"]
+ignore = [
+    "B905",  # zip() without strict=: lengths are checked where it matters
+    "E731",  # lambda assignment: used for small sort keys
+]
+
+[tool.ruff.lint.pycodestyle]
+# Long report f-strings read better on one line; 120 is the target, 140 the hard limit.
+max-line-length = 140
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E402"]  # importorskip before imports
+"scripts/*" = ["E402"]  # sys.path setup before imports
+"experiments/*" = ["E402"]  # sys.path setup before imports
+
+[tool.mypy]
+python_version = "3.11"
+packages = ["inferscout"]
+ignore_missing_imports = true  # torch, yaml, matplotlib stubs are not installed in CI
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+check_untyped_defs = false

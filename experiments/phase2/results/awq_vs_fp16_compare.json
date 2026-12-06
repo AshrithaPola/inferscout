@@ -1,0 +1,18 @@
+{
+  "num_paired": 200,
+  "baseline_accuracy": 0.415,
+  "candidate_accuracy": 0.305,
+  "both_correct": 41,
+  "baseline_only_correct": 42,
+  "candidate_only_correct": 20,
+  "drop_points": 11.0,
+  "drop_ci95_points": [
+    3.4355679658020595,
+    18.564432034197942
+  ],
+  "mcnemar_p": 0.007148733833163067,
+  "max_drop_points": 3.0,
+  "verdict": "fail",
+  "label": "qwen2.5-0.5b_awq_t4",
+  "baseline_label": "qwen2.5-0.5b_fp16_t4"
+}
